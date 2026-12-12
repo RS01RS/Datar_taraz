@@ -31,6 +31,8 @@ chk() { # $1=name $2=url $3=expect-code $4=grep
   echo "ok  $1 ($c)"
 }
 chk ping       "http://127.0.0.1:$P/v1/ping"            200 '"ok"' "${H[@]}"
+chk manifest   "http://127.0.0.1:$P/v1/app/manifest.webmanifest" 200 'ttdata'
+chk appicon    "http://127.0.0.1:$P/v1/app/icon-512.png" 200 ''
 chk health     "http://127.0.0.1:$P/v1/health"          200 '"ok"' "${H[@]}"
 chk latest     "http://127.0.0.1:$P/v1/app/latest?d=00" 404 'none' "${H[@]}"
 chk manifest   "http://127.0.0.1:$P/v1/app/ui-manifest" 404 'no web' "${H[@]}"

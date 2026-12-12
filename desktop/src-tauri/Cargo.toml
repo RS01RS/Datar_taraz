@@ -11,6 +11,8 @@ tauri = { version = "2", features = [] }
 base64 = "0.22"
 serialport = "4"
 rusqlite = { version = "0.32", features = ["bundled"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
 
 [profile.release]
 strip = true

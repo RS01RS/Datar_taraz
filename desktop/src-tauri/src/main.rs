@@ -76,20 +76,17 @@ fn clean(p: &str) -> String {
     p.chars().map(|c| if "<>:\"/\\|?*".contains(c) || (c as u32) < 32 { '-' } else { c }).collect::<String>().trim().trim_matches('.').chars().take(120).collect()
 }
 
-/// ذخیرهٔ فایل در «اسناد\تضمین تراز\پوشه»؛ keep>0 یعنی فقط همین تعداد فایل آخر پوشه بماند (پشتیبان خودکار)
-#[tauri::command]
-fn fs_save(folder: String, name: String, data: String, keep: u32) -> Result<String, String> {
-    let bytes = B64.decode(data.as_bytes()).map_err(|e| e.to_string())?;
-    let mut dir = base_dir();
+fn write_in(base: std::path::PathBuf, folder: &str, name: &str, bytes: &[u8], keep: u32) -> Result<String, String> {
+    let mut dir = base;
     for part in folder.split(['/', '\\']) { let c = clean(part); if !c.is_empty() { dir = dir.join(c); } }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let mut n = clean(&name); if n.is_empty() { n = "file".into(); }
+    let mut n = clean(name); if n.is_empty() { n = "file".into(); }
     let mut path = dir.join(&n);
     if keep == 0 && path.exists() {
         let (stem, ext) = match n.rfind('.') { Some(i) => (n[..i].to_string(), n[i..].to_string()), None => (n.clone(), String::new()) };
         let mut k = 2; while path.exists() && k < 1000 { path = dir.join(format!("{stem} ({k}){ext}")); k += 1; }
     }
-    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
     if keep > 0 {
         if let Ok(rd) = std::fs::read_dir(&dir) {
             let mut v: Vec<(std::time::SystemTime, std::path::PathBuf)> = rd.filter_map(|e| e.ok()).filter(|e| e.path().is_file())
@@ -101,12 +98,86 @@ fn fs_save(folder: String, name: String, data: String, keep: u32) -> Result<Stri
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// ذخیرهٔ فایل در «اسناد\تضمین تراز\پوشه»؛ keep>0 یعنی فقط همین تعداد فایل آخر پوشه بماند (پشتیبان خودکار)
+#[tauri::command]
+fn fs_save(folder: String, name: String, data: String, keep: u32) -> Result<String, String> {
+    let bytes = B64.decode(data.as_bytes()).map_err(|e| e.to_string())?;
+    write_in(base_dir(), &folder, &name, &bytes, keep)
+}
+
+// ---------- محل ذخیرهٔ دلخواه (هر درایو و پوشه) و «ذخیره در…» ----------
+fn save_dir_file() -> std::path::PathBuf { app_data().join("save_dir.txt") }
+fn save_dir() -> Option<std::path::PathBuf> {
+    let t = std::fs::read_to_string(save_dir_file()).ok()?; let p = std::path::PathBuf::from(t.trim());
+    if p.is_dir() { Some(p) } else { None }
+}
+/// انتخاب پوشهٔ دلخواه (هر درایو، فلش یا پوشهٔ شبکه)؛ خالی یعنی انصراف
+#[tauri::command]
+async fn fs_pick_dir(app: tauri::AppHandle) -> Result<String, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app.dialog().file().set_title("محل ذخیرهٔ فایل‌های تضمین تراز").blocking_pick_folder();
+    let Some(fp) = picked else { return Ok(String::new()) };
+    let p = fp.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(save_dir_file(), p.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    Ok(p.to_string_lossy().into_owned())
+}
+#[tauri::command]
+fn fs_dir_get() -> String { save_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default() }
+#[tauri::command]
+fn fs_dir_clear() { let _ = std::fs::remove_file(save_dir_file()); }
+/// ذخیره در پوشهٔ دلخواهِ انتخاب‌شده (و زیرپوشه‌ها)
+#[tauri::command]
+fn fs_save_dir(folder: String, name: String, data: String) -> Result<String, String> {
+    let base = save_dir().ok_or("پوشهٔ دلخواه در دسترس نیست (درایو یا فلش جدا شده؟)")?;
+    let bytes = B64.decode(data.as_bytes()).map_err(|e| e.to_string())?;
+    write_in(base, &folder, &name, &bytes, 0)
+}
+/// پنجرهٔ «ذخیره در…» ویندوز؛ خالی یعنی انصراف
+#[tauri::command]
+async fn fs_save_as(app: tauri::AppHandle, name: String, data: String) -> Result<String, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let bytes = B64.decode(data.as_bytes()).map_err(|e| e.to_string())?;
+    let n = { let c = clean(&name); if c.is_empty() { "file".to_string() } else { c } };
+    let mut d = app.dialog().file().set_title("ذخیره در…").set_file_name(&n);
+    if let Some(i) = n.rfind('.') { let ext = n[i + 1..].to_string(); if !ext.is_empty() && ext.len() < 10 { d = d.add_filter(ext.to_uppercase(), &[ext.as_str()]); } }
+    if let Some(sd) = save_dir() { d = d.set_directory(sd); } else { let b = base_dir(); let _ = std::fs::create_dir_all(&b); d = d.set_directory(b); }
+    let Some(fp) = d.blocking_save_file() else { return Ok(String::new()) };
+    let p = fp.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&p, &bytes).map_err(|e| e.to_string())?;
+    { let mut g = SAVED.lock().unwrap(); g.push(p.clone()); if g.len() > 50 { g.remove(0); } }
+    Ok(p.to_string_lossy().into_owned())
+}
+static SAVED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+// ---------- باز کردن فایل لایه‌باز (.ttdata) با دوبار کلیک ----------
+static PENDING: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+fn take_arg(args: &[String]) -> bool {
+    for a in args.iter().skip(1) {
+        let p = std::path::PathBuf::from(a.trim_matches('"'));
+        if p.extension().map(|e| e.to_string_lossy().eq_ignore_ascii_case("ttdata")).unwrap_or(false) && p.is_file() { *PENDING.lock().unwrap() = Some(p); return true; }
+    }
+    false
+}
+/// فایلی که با دوبار کلیک باز شده: نام + محتوا (base64) یا خالی
+#[tauri::command]
+fn open_take() -> String {
+    let Some(p) = PENDING.lock().unwrap().take() else { return String::new() };
+    match std::fs::read(&p) {
+        Ok(b) if b.len() < 80 * 1024 * 1024 => {
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            format!("{}\n{}", name.replace('\n', " "), B64.encode(b))
+        }
+        _ => String::new(),
+    }
+}
+
 /// نشان دادن فایل یا پوشه در File Explorer (فقط داخل پوشهٔ تضمین تراز)
 #[tauri::command]
 fn fs_reveal(path: String) -> Result<(), String> {
     let base = base_dir();
     let p = if path.is_empty() { base.clone() } else { std::path::PathBuf::from(&path) };
-    if !p.starts_with(&base) || path.contains("..") { return Err("bad path".into()); }
+    let in_sd = save_dir().map(|d| p.starts_with(&d)).unwrap_or(false) || SAVED.lock().unwrap().iter().any(|x| *x == p);
+    if (!p.starts_with(&base) && !in_sd) || path.contains("..") { return Err("bad path".into()); }
     let _ = std::fs::create_dir_all(&base);
     let mut c = std::process::Command::new("explorer.exe");
     if p.is_file() { c.arg(format!("/select,{}", p.display())); } else { c.arg(&p); }
@@ -264,8 +335,20 @@ fn main() {
     // اگر این کامپیوتر سرور شبکه است، سرور همراه برنامه بالا بیاید (حتی بدون اینترنت)
     { let d = lan_dir(); if lan::enabled(&d) { let _ = lan::start(d, lan_key()); } }
     let _ = lan::ui_start(bundle_dir(), app_data().join("ui"));
+    take_arg(&std::env::args().collect::<Vec<_>>());
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // برنامه باز است و کاربر روی یک فایل لایه‌باز دیگر کلیک کرد: همان پنجره جلو بیاید و فایل را باز کند
+            use tauri::Manager;
+            let got = take_arg(&argv);
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus();
+                if got { let _ = w.eval("window.RSFileOpenPoll&&RSFileOpenPoll()"); }
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![hw_tcp, hw_serial_list, hw_serial, fs_save, fs_reveal, open_url,
+            fs_pick_dir, fs_dir_get, fs_dir_clear, fs_save_dir, fs_save_as, open_take,
             lan_start, lan_stop, lan_status, lan_users, lan_users_get, lan_sessions, lan_kick, lan_audit, lan_settings_get, lan_settings_set, lan_backup_now, lan_key_get, lan_key_set, lan_key_new, win_update, lan_dir_path, lan_cache, lan_req, lan_client_set, lan_client_get,
             ui_info, ui_status, ui_put, ui_commit, ui_reset, mig_put, mig_get, mig_done])
         .run(tauri::generate_context!())

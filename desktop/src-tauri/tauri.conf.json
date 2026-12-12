@@ -18,7 +18,8 @@
         "center": true,
         "url": "index.html",
         "maximized": true,
-        "backgroundColor": "#E3F4F7"
+        "backgroundColor": "#E3F4F7",
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -50,6 +51,17 @@
     },
     "resources": {
       "ui/": "ui/"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "ttdata"
+        ],
+        "name": "TazminData",
+        "description": "فایل لایه‌باز تضمین تراز",
+        "role": "Editor",
+        "mimeType": "application/vnd.tazmin.ttdata"
+      }
+    ]
   }
 }
