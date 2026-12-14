@@ -44,6 +44,12 @@ CODE=$(awk '/^09123334444 [0-9]+$/{c=$2} END{print c}' "$(php -r 'echo sys_get_t
 chk otp-verify "http://127.0.0.1:$P/v1/otp/verify"      200 'token' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"phone":"09123334444","code":"'"$CODE"'"}'
 TOK=$(php -r '$j=json_decode(file_get_contents("/tmp/body"),true);echo $j["token"]??"";')
 chk me         "http://127.0.0.1:$P/v1/me"              200 '09123334444' "${H[@]}" -H "Authorization: Bearer $TOK"
+# خواندن خانه‌به‌خانهٔ جدول فاکتور (اگر Tesseract روی این سرور باشد)
+if command -v tesseract >/dev/null; then
+  chk ocr-cells "http://127.0.0.1:$P/v1/ocr/text" 200 '"cells"' "${H[@]}" -X POST -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' -d '{"cells":["iVBORw0KGgoAAAANSUhEUgAAAHgAAAAoCAAAAAAQgWH5AAABCElEQVR4XmP8zzAwgGlgrGUYtZh+YDSO6QZGg5puYDSo6QaQg/pDAj8DA8M8W4NdDN/CHYy3ghyxjZNWTvmPADaT+P//f2X397rG/87u/8/k/////8mSF0kBNQGyxc//8///f33V/y+i/9/9/L9b5f///1kr+alpGxJAtvg/yOL///8vSPr//38M157//w8HQIWoD7BYfEf7FcieDbH/f5g/paPFn41P/P+f8/v/H6H/S7Xs7Zljqe9bEMDw8b+gZf///49d/f+QJVgBreKYEaWxJ/CBYX6uCQPPlkfx/9gma4ByksAH2uQnVIvpCEbLarqB0aCmGxgNarqB0aCmGxgNarqBkRfUAIwruaBVWJpDAAAAAElFTkSuQmCC","iVBORw0KGgoAAAANSUhEUgAAAHgAAAAoCAAAAAAQgWH5AAABCElEQVR4XmP8zzAwgGlgrGUYtZh+YDSO6QZGg5puYDSo6QaQg/pDAj8DA8M8W4NdDN/CHYy3ghyxjZNWTvmPADaT+P//f2X397rG/87u/8/k/////8mSF0kBNQGyxc//8///f33V/y+i/9/9/L9b5f///1kr+alpGxJAtvg/yOL///8vSPr//38M157//w8HQIWoD7BYfEf7FcieDbH/f5g/paPFn41P/P+f8/v/H6H/S7Xs7Zljqe9bEMDw8b+gZf///49d/f+QJVgBreKYEaWxJ/CBYX6uCQPPlkfx/9gma4ByksAH2uQnVIvpCEbLarqB0aCmGxgNarqB0aCmGxgNarqBkRfUAIwruaBVWJpDAAAAAElFTkSuQmCC"],"psm":7,"lang":"fas"}'
+else
+  chk ocr-cells "http://127.0.0.1:$P/v1/ocr/text" 503 'noocr' "${H[@]}" -X POST -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' -d '{"cells":["iVBORw0KGgoAAAANSUhEUgAAAHgAAAAoCAAAAAAQgWH5AAABCElEQVR4XmP8zzAwgGlgrGUYtZh+YDSO6QZGg5puYDSo6QaQg/pDAj8DA8M8W4NdDN/CHYy3ghyxjZNWTvmPADaT+P//f2X397rG/87u/8/k/////8mSF0kBNQGyxc//8///f33V/y+i/9/9/L9b5f///1kr+alpGxJAtvg/yOL///8vSPr//38M157//w8HQIWoD7BYfEf7FcieDbH/f5g/paPFn41P/P+f8/v/H6H/S7Xs7Zljqe9bEMDw8b+gZf///49d/f+QJVgBreKYEaWxJ/CBYX6uCQPPlkfx/9gma4ByksAH2uQnVIvpCEbLarqB0aCmGxgNarqB0aCmGxgNarqBkRfUAIwruaBVWJpDAAAAAElFTkSuQmCC"],"psm":7}'
+fi
 chk admin      "http://127.0.0.1:$Q/"                   200 'ورود مدیر'
 # پنل بعد از ورود (نشست ساختگی؛ همان مسیری که با کوکی اجرا می‌شود)
 SK=$(php -r 'echo bin2hex(random_bytes(32));'); CS=$(php -r 'echo bin2hex(random_bytes(32));')
