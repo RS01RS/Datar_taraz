@@ -94,9 +94,22 @@ chk admin:user-ent "http://127.0.0.1:$Q/?p=user&id=$UIDN" 200 'کنترل امک
 chk admin:mailcamp2 "http://127.0.0.1:$Q/?p=mailcamp" 200 'تخفیف' -H "Cookie: __Host-tzadm=$SK"
 # پاک کردن کامل اطلاعات با کد پیامکی + ثبت برای مدیر
 chk wipe-bad   "http://127.0.0.1:$P/v1/wipe/do" 400 'code' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"confirm":"پاک کن","code":"000000","scope":{"cloud":true}}'
+# فضای ابری برای آزمون «اطلاعات پاک‌شده دوباره بالا نرود»
+php -r 'require "'"$A"'/bootstrap.php"; setting_set("enforce_plans","0"); App::q("UPDATE users SET ent_over=? WHERE phone=?",[json_encode(["add"=>["multi_device"]]),"09123334444"]); $u=App::one("SELECT id FROM users WHERE phone=?",["09123334444"]); if(!App::one("SELECT id FROM workspaces WHERE owner_id=?",[$u["id"]])) App::q("INSERT INTO workspaces (owner_id,name,rev,created) VALUES (?,?,0,?)",[$u["id"],"t",time()]);'
 chk wipe-send  "http://127.0.0.1:$P/v1/verify/send" 200 'ttl' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"purpose":"wipe"}'
 WC=$(awk '/^09123334444 [0-9]+$/{c=$2} END{print c}' "$(php -r 'echo sys_get_temp_dir();')/tazmin-sms.log")
 chk wipe-do    "http://127.0.0.1:$P/v1/wipe/do" 200 'counts' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"confirm":"پاک کن","code":"'"$WC"'","scope":{"device":true,"cloud":true,"backups":true,"sms":true},"dev":{"name":"اندروید تست","pf":"and","ver":"9.9","counts":{"فاکتور":3}}}'
+WSI=$(php -r 'require "'"$A"'/bootstrap.php"; $u=App::one("SELECT id FROM users WHERE phone=?",["09123334444"]); $w=App::one("SELECT id,wiped_at FROM workspaces WHERE owner_id=?",[$u["id"]]); echo $w["id"]," ",$w["wiped_at"];')
+WSN=${WSI% *}; WSW=${WSI#* }
+rm -f "$(php -r 'echo sys_get_temp_dir();')/tazmin-sms.log"; sleep 1
+chk otp-send2  "http://127.0.0.1:$P/v1/otp/send" 200 '"ok"' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"phone":"09123334444"}'
+CODE2=$(awk '/^09123334444 [0-9]+$/{c=$2} END{print c}' "$(php -r 'echo sys_get_temp_dir();')/tazmin-sms.log")
+chk otp-verify2 "http://127.0.0.1:$P/v1/otp/verify" 200 'token' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"phone":"09123334444","code":"'"$CODE2"'"}'
+TOK=$(php -r '$j=json_decode(file_get_contents("/tmp/body"),true);echo $j["token"]??"";')
+chk push-stale "http://127.0.0.1:$P/v1/sync/push" 409 'wiped' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"wp":0,"ch":[{"c":"invoices","i":"old1","d":{"id":"old1"}}]}'
+chk push-noinfo "http://127.0.0.1:$P/v1/sync/push" 409 'wiped' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"ch":[{"c":"invoices","i":"old2","d":{"id":"old2"}}]}'
+chk push-fresh "http://127.0.0.1:$P/v1/sync/push" 200 '"n":1' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"wp":'"$WSW"',"ch":[{"c":"invoices","i":"new1","d":{"id":"new1"}}]}'
+php -r 'require "'"$A"'/bootstrap.php"; setting_set("enforce_plans","1");'
 chk admin:wipes "http://127.0.0.1:$Q/?p=wipes" 200 '09123334444' -H "Cookie: __Host-tzadm=$SK"
 php -r 'require "'"$A"'/bootstrap.php"; $w=App::one("SELECT * FROM wipe_log ORDER BY id DESC"); $c=json_decode($w["counts"],true); $f=hold_dir()."/".($c["hold"]??"");
  if (!is_file($f)) { echo "::error::hold file missing\n"; exit(1); } if (!in_array(($c["hold"]??""), array_column(hold_list("hold_q"),"name"), true)) { echo "::error::hold not queued\n"; exit(1); }
