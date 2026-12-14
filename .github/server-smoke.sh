@@ -109,6 +109,8 @@ TOK=$(php -r '$j=json_decode(file_get_contents("/tmp/body"),true);echo $j["token
 chk push-stale "http://127.0.0.1:$P/v1/sync/push" 409 'wiped' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"wp":0,"ch":[{"c":"invoices","i":"old1","d":{"id":"old1"}}]}'
 chk push-noinfo "http://127.0.0.1:$P/v1/sync/push" 409 'wiped' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"ch":[{"c":"invoices","i":"old2","d":{"id":"old2"}}]}'
 chk push-fresh "http://127.0.0.1:$P/v1/sync/push" 200 '"n":1' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"wp":'"$WSW"',"ch":[{"c":"invoices","i":"new1","d":{"id":"new1"}}]}'
+chk push-otheracct "http://127.0.0.1:$P/v1/sync/push" 409 '"acct"' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"ph":"09129998888","wp":'"$WSW"',"ch":[{"c":"invoices","i":"x9","d":{"id":"x9"}}]}'
+chk push-sameacct "http://127.0.0.1:$P/v1/sync/push" 200 '"n":1' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"ph":"09123334444","wp":'"$WSW"',"ch":[{"c":"invoices","i":"x10","d":{"id":"x10"}}]}'
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("enforce_plans","1");'
 chk admin:wipes "http://127.0.0.1:$Q/?p=wipes" 200 '09123334444' -H "Cookie: __Host-tzadm=$SK"
 php -r 'require "'"$A"'/bootstrap.php"; $w=App::one("SELECT * FROM wipe_log ORDER BY id DESC"); $c=json_decode($w["counts"],true); $f=hold_dir()."/".($c["hold"]??"");
