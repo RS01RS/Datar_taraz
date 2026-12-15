@@ -73,11 +73,11 @@ grep -q 'index.html:10:5' /tmp/body || { echo "::error::error report lost locati
 # منوی برنامه: ویرایشگر، ذخیره، رسیدن به برنامه، پاک‌سازی ورودی بد، برگشت به پیش‌فرض
 chk admin:appmenu "http://127.0.0.1:$Q/?p=appmenu" 200 'mcData' -H "Cookie: __Host-tzadm=$SK"
 grep -q 'فاکتور جدید' /tmp/body || { echo "::error::menu catalog missing"; exit 1; }
-MJ='{"g":[{"t":"کارهای من","i":"⭐","it":["go:dash","f:ret_s","c:k1","bad<x>"]}],"ov":{"go:dash":{"t":"میز <b>کار","i":"javascript:x"}},"cu":[{"id":"k1","t":"سایت","i":"🌐","to":"javascript:alert(1)"}],"nav":["go:home","c:k1"]}'
+MJ='{"g":[{"t":"کارهای من","i":"⭐","it":["go:dash","f:ret_s","c:k1","ps:secCard","bad<x>"]}],"ps":[{"t":"اصلی","i":"⚙️","it":["ps:rsZoomCard","go:reports"]}],"psn":{"ps:secCard":{"t":"امنیت","i":"🔐"}},"ov":{"go:dash":{"t":"میز <b>کار","i":"javascript:x"}},"cu":[{"id":"k1","t":"سایت","i":"🌐","to":"javascript:alert(1)"}],"nav":["go:home","c:k1"]}'
 curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=appmenu&sc=web" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "menu=$MJ"
 chk menu-web "http://127.0.0.1:$P/v1/appcfg?plat=web" 200 'کارهای من' "${H[@]}"
 grep -q 'bad<x>\|javascript\|<b>' /tmp/body && { echo "::error::menu not sanitized"; head -c 600 /tmp/body; exit 1; }
-grep -q 'f:ret_s' /tmp/body || { echo "::error::menu item lost"; exit 1; }
+grep -q 'f:ret_s' /tmp/body && grep -q 'ps:rsZoomCard' /tmp/body && grep -q 'psn' /tmp/body || { echo "::error::menu item lost"; exit 1; }
 chk menu-android "http://127.0.0.1:$P/v1/appcfg?plat=android" 200 '{' "${H[@]}"
 grep -q 'کارهای من' /tmp/body && { echo "::error::web-only menu leaked to android"; exit 1; }
 curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=appmenu&sc=web" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "reset=1"
