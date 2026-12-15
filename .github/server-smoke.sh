@@ -54,7 +54,7 @@ chk admin      "http://127.0.0.1:$Q/"                   200 'ورود مدیر'
 # پنل بعد از ورود (نشست ساختگی؛ همان مسیری که با کوکی اجرا می‌شود)
 SK=$(php -r 'echo bin2hex(random_bytes(32));'); CS=$(php -r 'echo bin2hex(random_bytes(32));')
 php -r 'require "'"$A"'/bootstrap.php"; App::q("INSERT INTO admin_sess (sh, created, last, ip, stage, csrf) VALUES (?,?,?,?,2,?)", [App::hmac("adm|".$argv[1]), time(), time(), "127.0.0.1", $argv[2]]);' "$SK" "$CS"
-for pg in dash users orders coupons sms tickets ops appcfg news errors ai psp site guard admdev audit plans mail mailcamp wipes; do
+for pg in dash users orders coupons sms tickets ops appcfg appmenu news errors ai psp site guard admdev audit plans mail mailcamp wipes; do
   chk "admin:$pg" "http://127.0.0.1:$Q/?p=$pg" 200 '</html>' -H "Cookie: __Host-tzadm=$SK"
 done
 # پلن‌ها و امکانات: پلن «پرو» همگام‌سازی بگیرد و نامش عوض شود؛ برنامه باید همین را ببیند
@@ -64,6 +64,19 @@ curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=plans" -H "Cookie: __Host-t
 chk plans-me   "http://127.0.0.1:$P/v1/me"              200 'پروی تست' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'multi_device' /tmp/body && grep -q 'سفارش تست' /tmp/body && grep -q 'پشتیبانی تلفنی' /tmp/body || { echo "::error::plan editor not applied"; head -c 600 /tmp/body; exit 1; }
 chk admin:plans2 "http://127.0.0.1:$Q/?p=plans" 200 'پروی تست' -H "Cookie: __Host-tzadm=$SK"
+# منوی برنامه: ویرایشگر، ذخیره، رسیدن به برنامه، پاک‌سازی ورودی بد، برگشت به پیش‌فرض
+chk admin:appmenu "http://127.0.0.1:$Q/?p=appmenu" 200 'mcData' -H "Cookie: __Host-tzadm=$SK"
+grep -q 'فاکتور جدید' /tmp/body || { echo "::error::menu catalog missing"; exit 1; }
+MJ='{"g":[{"t":"کارهای من","i":"⭐","it":["go:dash","f:ret_s","c:k1","bad<x>"]}],"ov":{"go:dash":{"t":"میز <b>کار","i":"javascript:x"}},"cu":[{"id":"k1","t":"سایت","i":"🌐","to":"javascript:alert(1)"}],"nav":["go:home","c:k1"]}'
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=appmenu&sc=web" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "menu=$MJ"
+chk menu-web "http://127.0.0.1:$P/v1/appcfg?plat=web" 200 'کارهای من' "${H[@]}"
+grep -q 'bad<x>\|javascript\|<b>' /tmp/body && { echo "::error::menu not sanitized"; head -c 600 /tmp/body; exit 1; }
+grep -q 'f:ret_s' /tmp/body || { echo "::error::menu item lost"; exit 1; }
+chk menu-android "http://127.0.0.1:$P/v1/appcfg?plat=android" 200 '{' "${H[@]}"
+grep -q 'کارهای من' /tmp/body && { echo "::error::web-only menu leaked to android"; exit 1; }
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=appmenu&sc=web" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "reset=1"
+chk menu-reset "http://127.0.0.1:$P/v1/appcfg?plat=web" 200 '{' "${H[@]}"
+grep -q 'کارهای من' /tmp/body && { echo "::error::menu reset failed"; exit 1; }
 # سایت: ناحیهٔ کاربری، دانلود فقط بعد از ثبت‌نام، ایمیل، احراز هویت، کارت
 HS=(-H 'Host: tazmintaraz.ir')
 chk site-account "http://127.0.0.1:$P/account" 200 'ناحیهٔ کاربری' "${HS[@]}"
