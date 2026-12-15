@@ -64,6 +64,12 @@ curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=plans" -H "Cookie: __Host-t
 chk plans-me   "http://127.0.0.1:$P/v1/me"              200 'پروی تست' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'multi_device' /tmp/body && grep -q 'سفارش تست' /tmp/body && grep -q 'پشتیبانی تلفنی' /tmp/body || { echo "::error::plan editor not applied"; head -c 600 /tmp/body; exit 1; }
 chk admin:plans2 "http://127.0.0.1:$Q/?p=plans" 200 'پروی تست' -H "Cookie: __Host-tzadm=$SK"
+# گزارش متنی خطاها برای پشتیبانی: بدون دامنه، شماره و IP
+php -r 'require "'"$A"'/bootstrap.php"; App::q("INSERT INTO client_errors (h,msg,stack,route,ver,plat,ua,cnt,users,first_at,last_at,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", ["smk1","TypeError: x is null 09121112233","at go (https://secret-host.example.ir/app/index.html:10:5)\nat 5.6.7.8","home","1.2","android","Mozilla",3,2,time(),time(),"new"]);'
+chk admin:errrep "http://127.0.0.1:$Q/?p=errors" 200 'errRep' -H "Cookie: __Host-tzadm=$SK"
+chk admin:errtxt "http://127.0.0.1:$Q/?p=errors&txt=1" 200 'TypeError: x is null' -H "Cookie: __Host-tzadm=$SK"
+grep -q 'secret-host\|09121112233\|5\.6\.7\.8' /tmp/body && { echo "::error::error report leaks"; cat /tmp/body; exit 1; }
+grep -q 'index.html:10:5' /tmp/body || { echo "::error::error report lost location"; exit 1; }
 # منوی برنامه: ویرایشگر، ذخیره، رسیدن به برنامه، پاک‌سازی ورودی بد، برگشت به پیش‌فرض
 chk admin:appmenu "http://127.0.0.1:$Q/?p=appmenu" 200 'mcData' -H "Cookie: __Host-tzadm=$SK"
 grep -q 'فاکتور جدید' /tmp/body || { echo "::error::menu catalog missing"; exit 1; }
