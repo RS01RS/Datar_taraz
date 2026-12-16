@@ -206,6 +206,7 @@ cat > /etc/cron.d/tazmin <<CR
 * * * * * www-data php $APP/tazmin_app/cron.php sms >/dev/null 2>&1
 */5 * * * * www-data php $APP/tazmin_app/cron.php health >/dev/null 2>&1
 17 * * * * www-data php $APP/tazmin_app/cron.php cleanup >/dev/null 2>&1
+* * * * * root /usr/local/bin/tazmin-dnsfix >/dev/null 2>&1
 30 3 * * * www-data php $APP/tazmin_app/cron.php nightly >/dev/null 2>&1
 41 * * * * www-data php $APP/tazmin_app/cron.php apk >/dev/null 2>&1
 7 * * * * www-data nice -n 19 ionice -c3 php $APP/tazmin_app/cron.php balebk >/dev/null 2>&1
@@ -358,6 +359,27 @@ CL=$(cat $APP/tazmin_app/storage/sms_cron 2>/dev/null); [ -n "$CL" ] && echo "آ
 echo "nginx: $(systemctl is-active nginx)   php-fpm: $(systemctl is-active 'php*-fpm' 2>/dev/null | head -1)   mysql: $(systemctl is-active mysql 2>/dev/null || systemctl is-active mariadb)"
 echo "فضای دیسک: $(df -h / | awk 'NR==2{print $4" آزاد از "$2}')"
 INF
+cat > /usr/local/bin/tazmin-dnsfix <<'DNS'
+#!/bin/bash
+# نگهبان DNS (هر دقیقه): اگر سرور اسم سایت‌ها را باز نکند (پیامک، بله، پرداخت، به‌روزرسانی از کار می‌افتند)،
+# خودکار DNS سالم بعدی را می‌گذارد و قفلش می‌کند. گزارش: /var/log/tazmin-dns.log
+exec 9>/run/tazmin-dns.lock; flock -n 9 || exit 0
+L=/var/log/tazmin-dns.log
+chk(){ timeout 6 getent hosts api.github.com >/dev/null 2>&1 || timeout 6 getent hosts tapi.bale.ai >/dev/null 2>&1 || timeout 6 getent hosts api.kavenegar.com >/dev/null 2>&1; }
+chk && exit 0
+sleep 10; chk && exit 0
+echo "$(date '+%F %T') DNS جواب نمی‌دهد؛ تعویض…" >> "$L"
+cp -a /etc/resolv.conf /run/tazmin-resolv.bak 2>/dev/null || true
+for S in "8.8.8.8 178.22.122.100 1.1.1.1" "178.22.122.100 185.51.200.2 8.8.4.4" "1.1.1.1 9.9.9.9 10.202.10.202" "10.202.10.202 10.202.10.102 217.218.127.127"; do
+  chattr -i /etc/resolv.conf 2>/dev/null; [ -L /etc/resolv.conf ] && rm -f /etc/resolv.conf
+  { for ip in $S; do echo "nameserver $ip"; done; echo "options timeout:2 attempts:2"; } > /etc/resolv.conf
+  if chk; then chattr +i /etc/resolv.conf 2>/dev/null; echo "$(date '+%F %T') درست شد با: $S" >> "$L"; exit 0; fi
+done
+echo "$(date '+%F %T') هیچ DNSی جواب نداد (احتمالاً اینترنت خارج قطع است)" >> "$L"
+[ -s /run/tazmin-resolv.bak ] && cp -a /run/tazmin-resolv.bak /etc/resolv.conf 2>/dev/null; chattr +i /etc/resolv.conf 2>/dev/null; exit 1
+DNS
+chmod 755 /usr/local/bin/tazmin-dnsfix
+
 cat > /usr/local/bin/tazmin-check <<'CHK'
 #!/usr/bin/env bash
 # عیب‌یابی سریع همهٔ بخش‌ها
@@ -370,6 +392,7 @@ echo "== آزمایش آدرس‌ها =="
 for u in "https://$D/v1/ping" "https://$D/v1/app/latest" "https://$D/app/" "https://$D/$P/"; do printf '%s  ' "$(curl -s -o /dev/null -m 12 -w '%{http_code}' "$u")"; echo "$u" | sed "s#$P#<پنل>#"; done
 echo "== گواهی SSL =="; echo | openssl s_client -servername "$D" -connect "$D:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null || echo "خوانده نشد"
 echo "== دسترسی به گیت‌هاب (برای به‌روزرسانی) =="; for u in https://api.github.com https://raw.githubusercontent.com https://cdn.jsdelivr.net; do echo "$(curl -s -o /dev/null -m 12 -w '%{http_code}' $u)  $u"; done
+echo "== DNS (نگهبان خودکار) =="; timeout 6 getent hosts api.github.com >/dev/null && echo "سالم ✓" || echo "اسم‌ها باز نمی‌شوند ✗"; tail -n 3 /var/log/tazmin-dns.log 2>/dev/null
 echo "== ایمیل =="; if [ -f /etc/tazmin-mail.conf ]; then echo "postfix: $(systemctl is-active postfix) · opendkim: $(systemctl is-active opendkim) · صف: $(mailq 2>/dev/null | tail -1)"; else echo "راه‌اندازی نشده (sudo tazmin-mail)"; fi
 echo "== آخرین خطاهای وب‌سرور و PHP =="; sudo tail -n 8 /var/log/nginx/error.log 2>/dev/null; sudo sh -c 'tail -n 8 /var/log/php*-fpm.log' 2>/dev/null
 CHK
