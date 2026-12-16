@@ -111,6 +111,12 @@ php -r 'require "'"$A"'/bootstrap.php"; $u=App::one("SELECT * FROM users WHERE p
 ";' || exit 1
 chk admin:user-ent "http://127.0.0.1:$Q/?p=user&id=$UIDN" 200 'کنترل امکانات' -H "Cookie: __Host-tzadm=$SK"
 chk admin:mailcamp2 "http://127.0.0.1:$Q/?p=mailcamp" 200 'تخفیف' -H "Cookie: __Host-tzadm=$SK"
+# پیامک تشکر از خرید: صف، تکراری نه، و پاک نشدن با همگام‌سازی یادآوری‌ها
+php -r 'require "'"$A"'/bootstrap.php"; setting_set("sms_thx_tpl","tazminthanks");'
+chk thx-q    "http://127.0.0.1:$P/v1/sms/thanks" 200 '"queued":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"key":"inv1","phone":"09121112222","name":"علی","no":"1001","amount":"250,000 تومان","biz":"فروشگاه"}'
+chk thx-dup  "http://127.0.0.1:$P/v1/sms/thanks" 200 '"dup":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"key":"inv1","phone":"09121112222","name":"علی","no":"1001","amount":"250,000 تومان","biz":"فروشگاه"}'
+chk thx-jobs "http://127.0.0.1:$P/v1/sms/jobs" 200 'saved' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"jobs":[]}'
+n=$(php -r 'require "'"$A"'/bootstrap.php"; echo App::one("SELECT COUNT(*) c FROM sms_jobs WHERE jkey=?",["thx:inv1"])["c"];'); [ "$n" = 1 ] || { echo "::error::thanks job lost after reminder sync ($n)"; exit 1; }
 # رمز موقت مشتری از پنل مدیر ← ورود با شماره و رمز
 curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=act" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" -d "a=setpass&uid=$UIDN&np=Temp-Pass-9876"
 chk setpass-login "http://127.0.0.1:$P/v1/otp/verify-pass" 200 'token' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"phone":"09123334444","password":"Temp-Pass-9876","device":"t"}'
