@@ -111,6 +111,12 @@ php -r 'require "'"$A"'/bootstrap.php"; $u=App::one("SELECT * FROM users WHERE p
 ";' || exit 1
 chk admin:user-ent "http://127.0.0.1:$Q/?p=user&id=$UIDN" 200 'کنترل امکانات' -H "Cookie: __Host-tzadm=$SK"
 chk admin:mailcamp2 "http://127.0.0.1:$Q/?p=mailcamp" 200 'تخفیف' -H "Cookie: __Host-tzadm=$SK"
+# رمز موقت مشتری از پنل مدیر ← ورود با شماره و رمز
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=act" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" -d "a=setpass&uid=$UIDN&np=Temp-Pass-9876"
+chk setpass-login "http://127.0.0.1:$P/v1/otp/verify-pass" 200 'token' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"phone":"09123334444","password":"Temp-Pass-9876","device":"t"}'
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=act" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" -d "a=setpass&uid=$UIDN&np=123"
+chk setpass-weak "http://127.0.0.1:$P/v1/otp/verify-pass" 200 'token' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"phone":"09123334444","password":"Temp-Pass-9876","device":"t"}'
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=act" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" -d "a=nopass&uid=$UIDN"
 # پاک کردن کامل اطلاعات با کد پیامکی + ثبت برای مدیر
 chk wipe-bad   "http://127.0.0.1:$P/v1/wipe/do" 400 'code' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"confirm":"پاک کن","code":"000000","scope":{"cloud":true}}'
 # فضای ابری برای آزمون «اطلاعات پاک‌شده دوباره بالا نرود»
