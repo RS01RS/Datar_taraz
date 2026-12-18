@@ -136,6 +136,26 @@ chk push-noinfo "http://127.0.0.1:$P/v1/sync/push" 409 'wiped' "${H[@]}" -H "Aut
 chk push-fresh "http://127.0.0.1:$P/v1/sync/push" 200 '"n":1' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"wp":'"$WSW"',"ch":[{"c":"invoices","i":"new1","d":{"id":"new1"}}]}'
 chk push-otheracct "http://127.0.0.1:$P/v1/sync/push" 409 '"acct"' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"ph":"09129998888","wp":'"$WSW"',"ch":[{"c":"invoices","i":"x9","d":{"id":"x9"}}]}'
 chk push-sameacct "http://127.0.0.1:$P/v1/sync/push" 200 '"n":1' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"ph":"09123334444","wp":'"$WSW"',"ch":[{"c":"invoices","i":"x10","d":{"id":"x10"}}]}'
+# هر «حساب» برنامه کسب‌وکار جدای خودش را روی سرور دارد (همکاران و اطلاعات قاطی نشود)
+chk ws-new  "http://127.0.0.1:$P/v1/sync/open" 200 '"owns"' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"new":1,"name":"حساب دوم","rename":1}'
+WS2=$(php -r '$j=json_decode(file_get_contents("/tmp/body"),true);echo $j["own"]["ws"]??0;')
+[ "$WS2" != "0" ] && [ "$WS2" != "$WSN" ] || { echo "::error::second workspace not created ($WS2 vs $WSN)"; exit 1; }
+php -r 'require "'"$A"'/bootstrap.php"; App::q("UPDATE users SET ent_over=? WHERE phone=?",[json_encode(["add"=>["multi_device","multi_user","cloud_backup"]]),"09123334444"]);'
+chk ws-mem2 "http://127.0.0.1:$P/v1/sync/member" 200 '09121112222' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WS2"',"phone":"09121112222","name":"همکار دوم","perms":{"invoices":["v"]}}'
+chk ws-info1 "http://127.0.0.1:$P/v1/sync/info?ws=$WSN" 200 '"owns"' "${H[@]}" -H "Authorization: Bearer $TOK"
+grep -q '09121112222' /tmp/body && { echo "::error::member of account 2 shows in account 1"; exit 1; } || true
+chk ws-info2 "http://127.0.0.1:$P/v1/sync/info?ws=$WS2" 200 '09121112222' "${H[@]}" -H "Authorization: Bearer $TOK"
+chk ws-none "http://127.0.0.1:$P/v1/sync/info?ws=-1" 200 '"own":null' "${H[@]}" -H "Authorization: Bearer $TOK"
+chk ws-push2 "http://127.0.0.1:$P/v1/sync/push" 200 '"n":1' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WS2"',"ch":[{"c":"invoices","i":"acct2inv","d":{"id":"acct2inv"}}]}'
+chk ws-pull1 "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
+grep -q 'acct2inv' /tmp/body && { echo "::error::account 2 data leaked into account 1"; exit 1; } || true
+chk ws-open-old "http://127.0.0.1:$P/v1/sync/open" 200 "\"ws\":$WSN" "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"name":""}'
+# پشتیبان ابری با نام حساب‌ها
+php -r 'require "'"$A"'/bootstrap.php"; App::q("UPDATE users SET ent_over=? WHERE phone=?",[json_encode(["add"=>["multi_device","cloud_backup"]]),"09123334444"]);'
+printf 'TZTB-test-blob' > /tmp/bkblob; BS=$(sha256sum /tmp/bkblob | cut -d' ' -f1)
+chk bk-acct "http://127.0.0.1:$P/v1/backup?kind=manual&sha256=$BS&appver=t&acct_name=%D8%AA%D8%B6%D9%85%DB%8C%D9%86%20%D8%B4%D8%A8%DA%A9%D9%87" 200 '"id"' "${H[@]}" -H "Authorization: Bearer $TOK" -H 'Content-Type: application/octet-stream' --data-binary @/tmp/bkblob
+chk bk-list "http://127.0.0.1:$P/v1/backups" 200 'acct_name' "${H[@]}" -H "Authorization: Bearer $TOK"
+grep -q 'تضمین شبکه' /tmp/body || php -r '$j=json_decode(file_get_contents("/tmp/body"),true); exit(($j["list"][0]["acct_name"]??"")==="تضمین شبکه"?0:1);' || { echo "::error::backup acct_name missing"; exit 1; }
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("enforce_plans","1");'
 chk admin:wipes "http://127.0.0.1:$Q/?p=wipes" 200 '09123334444' -H "Cookie: __Host-tzadm=$SK"
 php -r 'require "'"$A"'/bootstrap.php"; $w=App::one("SELECT * FROM wipe_log ORDER BY id DESC"); $c=json_decode($w["counts"],true); $f=hold_dir()."/".($c["hold"]??"");
