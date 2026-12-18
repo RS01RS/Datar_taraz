@@ -130,14 +130,26 @@ jobs:
         env:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
         run: |
-          deploy() { # $1=kind $2=tag $3=file
+          put1() { # $1=base $2=kind $3=tag $4=file
+            local SHA TS SIG; SHA=$(sha256sum "$4" | cut -d' ' -f1); TS=$(date +%s)
+            SIG=$(printf '%s' "$2|$3|$SHA|$TS" | openssl dgst -sha256 -hmac "$DEPLOY_KEY" -r | cut -d' ' -f1)
+            curl -fsS --retry 2 --connect-timeout 20 --max-time 600 -X PUT --data-binary @"$4" \
+              -H "Content-Type: application/octet-stream" -H "X-TT-Client: deploy/L2" -H "X-Kind: $2" -H "X-Tag: $3" \
+              -H "X-Sha256: $SHA" -H "X-Ts: $TS" -H "X-Sig: $SIG" "$1/v1/deploy"
+          }
+          deploy() { # $1=kind $2=tag $3=file — فایل بزرگ‌تر از ۸ مگ تکه‌تکه (سرور وب درخواست بزرگ را با ۴۱۳ رد می‌کند)
             [ -n "$DEPLOY_KEY" ] || { echo "DEPLOY_KEY not set — skipping direct push"; return 0; }
-            SHA=$(sha256sum "$3" | cut -d' ' -f1); TS=$(date +%s)
-            SIG=$(printf '%s' "$1|$2|$SHA|$TS" | openssl dgst -sha256 -hmac "$DEPLOY_KEY" -r | cut -d' ' -f1)
+            local PD="$RUNNER_TEMP/parts-$1"; rm -rf "$PD"; mkdir -p "$PD"
+            if [ "$(stat -c%s "$3")" -gt 8000000 ]; then split -b 8000000 -d -a 2 "$3" "$PD/p"; fi
+            local N; N=$(ls "$PD" | wc -l)
             for B in https://api.tazmintaraz.ir https://api.tazminhesabdari.ir; do
-              if curl -fsS --retry 2 --connect-timeout 20 --max-time 600 -X PUT --data-binary @"$3" \
-                -H "Content-Type: application/octet-stream" -H "X-TT-Client: deploy/L2" -H "X-Kind: $1" -H "X-Tag: $2" \
-                -H "X-Sha256: $SHA" -H "X-Ts: $TS" -H "X-Sig: $SIG" "$B/v1/deploy"; then echo; echo "pushed $1 to $B"; return 0; fi
+              if [ "$N" = 0 ]; then
+                if put1 "$B" "$1" "$2" "$3"; then echo; echo "pushed $1"; return 0; fi
+              else
+                local i=0 ok=1
+                for f in $(ls "$PD"/p* | sort); do i=$((i+1)); put1 "$B" part "$1.$2.$i.$N" "$f" >/dev/null || { ok=0; break; }; done
+                if [ $ok = 1 ]; then echo "pushed $1 in $N parts"; return 0; fi
+              fi
             done
             echo "::warning::direct push of $1 failed (server will still pull from GitHub)"; return 0
           }

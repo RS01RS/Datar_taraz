@@ -37,6 +37,15 @@ chk health     "http://127.0.0.1:$P/v1/health"          200 '"ok"' "${H[@]}"
 chk latest     "http://127.0.0.1:$P/v1/app/latest?d=00" 404 'none' "${H[@]}"
 chk manifest   "http://127.0.0.1:$P/v1/app/ui-manifest" 404 'no web' "${H[@]}"
 chk appcfg     "http://127.0.0.1:$P/v1/appcfg"          200 '{'    "${H[@]}"
+# فرستادن تکه‌تکهٔ فایل بزرگ (deploy part): دو تکه باید سر هم شوند
+DK=$(openssl rand -hex 32); (cd "$A" && php -r 'require "bootstrap.php"; setting_set("deploy_key", $argv[1]);' "$DK")
+head -c 300000 /dev/urandom > /tmp/dp.bin; split -b 150000 -d -a 2 /tmp/dp.bin /tmp/dp.p
+dpush() { local f=$1 tag=$2 sha ts sig; sha=$(sha256sum "$f"|cut -d' ' -f1); ts=$(date +%s); sig=$(printf '%s' "part|$tag|$sha|$ts" | openssl dgst -sha256 -hmac "$DK" -r | cut -d' ' -f1)
+  curl -s -X PUT --data-binary @"$f" -H 'Content-Type: application/octet-stream' -H 'X-TT-Client: deploy/L2' -H "X-Kind: part" -H "X-Tag: $tag" -H "X-Sha256: $sha" -H "X-Ts: $ts" -H "X-Sig: $sig" "http://127.0.0.1:$P/v1/deploy"; }
+o1=$(dpush /tmp/dp.p00 apk.v999.1.2); echo "$o1" | grep -q 'part 1' || { echo "::error::deploy part1 $o1"; exit 1; }
+o2=$(dpush /tmp/dp.p01 apk.v999.2.2); echo "$o2" | grep -q '"ok":true' && ! echo "$o2" | grep -q 'part 2' || { echo "::error::deploy part2 $o2"; exit 1; }
+[ -z "$(ls "$A/storage/push/parts" 2>/dev/null)" ] || { echo "::error::deploy parts left"; exit 1; }
+echo "ok  deploy-parts"
 rm -f "$(php -r 'echo sys_get_temp_dir();')/tazmin-sms.log"
 chk otp-send   "http://127.0.0.1:$P/v1/otp/send"        200 '"ok"' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"phone":"09123334444"}'
 CODE=$(awk '/^09123334444 [0-9]+$/{c=$2} END{print c}' "$(php -r 'echo sys_get_temp_dir();')/tazmin-sms.log")
