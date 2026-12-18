@@ -150,6 +150,11 @@ chk ws-push2 "http://127.0.0.1:$P/v1/sync/push" 200 '"n":1' "${H[@]}" -H "Author
 chk ws-pull1 "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'acct2inv' /tmp/body && { echo "::error::account 2 data leaked into account 1"; exit 1; } || true
 chk ws-open-old "http://127.0.0.1:$P/v1/sync/open" 200 "\"ws\":$WSN" "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"name":""}'
+# خواندن هوشمند فاکتور: بدون کلید ← 503 (برنامه خودکار روش قبلی را می‌رود)
+chk ocr-novis "http://127.0.0.1:$P/v1/ocr/invoice" 503 'novis' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"img":"AAAA"}'
+chk ai-cfg-vis "http://127.0.0.1:$P/v1/ai/cfg" 200 '"vis":false' "${H[@]}" -H "Authorization: Bearer $TOK"
+php -r 'require "'"$A"'/bootstrap.php"; $o=vis_clean(["date"=>"۱۴۰۵/۰۸/۲۱","currency"=>"rial","items"=>[["name"=>"دزدگیر قرمز اسا","qty"=>"۲","unit_price"=>"۱۳۶,۰۰۰,۰۰۰","total"=>"272000000"],["name"=>"","qty"=>0,"unit_price"=>0,"total"=>0]],"total"=>"401,550,000"]); exit($o["date"]==="1405/08/21"&&count($o["items"])===1&&$o["items"][0]["unit_price"]==136000000.0&&$o["items"][0]["qty"]==2.0&&$o["total"]==401550000.0&&$o["currency"]==="rial"?0:1);' || { echo "::error::vis_clean"; exit 1; }
+echo "✓ vision clean"
 # پشتیبان ابری با نام حساب‌ها
 php -r 'require "'"$A"'/bootstrap.php"; App::q("UPDATE users SET ent_over=? WHERE phone=?",[json_encode(["add"=>["multi_device","cloud_backup"]]),"09123334444"]);'
 printf 'TZTB-test-blob' > /tmp/bkblob; BS=$(sha256sum /tmp/bkblob | cut -d' ' -f1)
