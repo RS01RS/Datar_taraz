@@ -46,6 +46,11 @@ o1=$(dpush /tmp/dp.p00 apk.v999.1.2); echo "$o1" | grep -q 'part 1' || { echo ":
 o2=$(dpush /tmp/dp.p01 apk.v999.2.2); echo "$o2" | grep -q '"ok":true' && ! echo "$o2" | grep -q 'part 2' || { echo "::error::deploy part2 $o2"; exit 1; }
 [ -z "$(ls "$A/storage/push/parts" 2>/dev/null)" ] || { echo "::error::deploy parts left"; exit 1; }
 echo "ok  deploy-parts"
+# پنل پیامک دوم: بار اول پنل اول، «ارسال دوباره» با پنل دوم، و «فقط پنل دوم»
+SL="$(php -r 'echo sys_get_temp_dir();')/tazmin-sms.log"; rm -f "$SL"
+php -r 'require "'"$A"'/bootstrap.php"; setting_set("sms2_provider","log"); setting_set("sms2_key",seal("k")); setting_set("sms2_tpl","t"); sms_send_code("09125556666","111111"); sms_send_code("09125556666","222222"); sms_send_code("09125557777","333333",2); setting_set("sms2_provider","");'
+grep -q '^09125556666 111111$' "$SL" && grep -q '^09125556666 222222 \[p2\]$' "$SL" && grep -q '^09125557777 333333 \[p2\]$' "$SL" || { echo "::error::sms2 failover"; cat "$SL"; exit 1; }
+echo "ok  sms2-failover"
 rm -f "$(php -r 'echo sys_get_temp_dir();')/tazmin-sms.log"
 chk otp-send   "http://127.0.0.1:$P/v1/otp/send"        200 '"ok"' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"phone":"09123334444"}'
 CODE=$(awk '/^09123334444 [0-9]+$/{c=$2} END{print c}' "$(php -r 'echo sys_get_temp_dir();')/tazmin-sms.log")
