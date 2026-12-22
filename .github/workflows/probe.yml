@@ -6,7 +6,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          i=0; for B in https://api.tazmintaraz.ir https://api.tazminhesabdari.ir; do i=$((i+1))
+          i=0; for B in ${{ vars.TZ_DEPLOY_BASES || 'https://api.tazmintaraz.ir https://api.tazminhesabdari.ir' }}; do i=$((i+1))
             c=$(curl -s -o /dev/null -w '%{http_code} %{time_connect}' -m 20 -H 'X-TT-Client: web/L2' "$B/v1/ping" || true)
             r=$(getent hosts "${B#https://}" >/dev/null && echo dns-ok || echo dns-fail)
             echo "#$i $r http:$c"; done

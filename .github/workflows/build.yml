@@ -117,6 +117,7 @@ jobs:
           json.dump({'tag':tag,'files':dict(sorted(files.items()))},open(os.path.join(d,'manifest.json'),'w'))
           PY
           printf '{"tag":"v%s","size":%s}\n' "${{ github.run_number }}" "$(stat -c%s Factor-Saz.apk)" > "$RUNNER_TEMP/dl/version.json"
+          [ -f hosts.tok ] && cp hosts.tok "$RUNNER_TEMP/dl/hosts.tok" || true
           cd "$RUNNER_TEMP/dl" && git init -q && git checkout -q -b dl
           git -c user.name=github-actions -c user.email=actions@github.com add . && git -c user.name=github-actions -c user.email=actions@github.com commit -qm "v${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" dl
@@ -142,7 +143,7 @@ jobs:
             local PD="$RUNNER_TEMP/parts-$1"; rm -rf "$PD"; mkdir -p "$PD"
             if [ "$(stat -c%s "$3")" -gt 8000000 ]; then split -b 8000000 -d -a 2 "$3" "$PD/p"; fi
             local N; N=$(ls "$PD" | wc -l)
-            for B in https://api.tazmintaraz.ir https://api.tazminhesabdari.ir; do
+            for B in ${{ vars.TZ_DEPLOY_BASES || 'https://api.tazmintaraz.ir https://api.tazminhesabdari.ir' }}; do
               if [ "$N" = 0 ]; then
                 if put1 "$B" "$1" "$2" "$3"; then echo; echo "pushed $1"; return 0; fi
               else

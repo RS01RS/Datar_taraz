@@ -200,6 +200,12 @@ php -r 'require "'"$A"'/bootstrap.php"; setting_set("bale_admin_chat","777"); se
  $t0=microtime(true); abot_handle(["message"=>["chat"=>["id"=>999,"type"=>"private"],"text"=>"📊 وضعیت سرور"]]); if (microtime(true)-$t0>1) { echo "::error::stranger got processed\n"; exit(1); }
  echo "✓ admin bot reports + strangers ignored\n";' || exit 1
 chk abot-wrong "http://127.0.0.1:$P/v1/bot/adm/wrongsecret" 200 'ok' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"message":{"chat":{"id":777},"text":"x"}}'
+# دفترچهٔ آدرس امضاشده
+HBT=$(curl -s "http://127.0.0.1:$P/v1/app/hosts" "${H[@]}" | php -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["t"]??"";')
+[ -n "$HBT" ] || { echo "::error::hosts token"; exit 1; }
+php -r '[$b,$s]=explode(".",$argv[1]); $d=fn($x)=>base64_decode(strtr($x,"-_","+/")); $k=openssl_pkey_get_public(file_get_contents($argv[2])); $j=json_decode($d($b),true);
+ if (openssl_verify($b,$d($s),$k,OPENSSL_ALGO_SHA256)!==1 || ($j["k"]??"")!=="hosts" || empty($j["d"])) { echo "::error::hosts signature\n"; exit(1); }' "$HBT" "$(dirname "$0")/license_public.pem" || exit 1
+php -r 'require "'"$A"'/bootstrap.php"; require_once "'"$A"'/lib/move.php"; $ob=(string)(App::one("SELECT v FROM app_settings WHERE k=?",["bot_base"])["v"]??""); $e=move_book("newdomain.ir"); $h=hb_get(); if ($e!=="" || $h["d"][0]!=="newdomain.ir" || !in_array("tazmintaraz.ir",$h["d"],true)) { echo "::error::move book\n"; exit(1); } $r=move_rehook("https://api.newdomain.ir"); if ((App::one("SELECT v FROM app_settings WHERE k=?",["bot_base"])["v"]??"")!=="https://api.newdomain.ir") { echo "::error::move rehook\n"; exit(1); } setting_set("hosts_book",""); setting_set("bot_base",$ob); echo "✓ signed hosts book + move\n";' || exit 1
 # پشتیبان رمزشده در بله + بازیابی کامل (با بلهٔ ساختگی)
 MB=$(dirname "$0")/mock/bale.php; rm -rf "$(php -r 'echo sys_get_temp_dir();')/mockbale"
 php -S 127.0.0.1:8099 "$MB" >/dev/null 2>&1 & RM=$!; sleep 1; export TZ_BALE_API=http://127.0.0.1:8099
@@ -210,10 +216,12 @@ php -r 'require "'"$A"'/bootstrap.php"; App::q("INSERT INTO ws_docs (ws_id,col,r
 php "$A/cron.php" balebk H | grep -q '"kind":"H"' || { echo "::error::bale backup H"; exit 1; }
 CODE=$(php -r 'require "'"$A"'/bootstrap.php"; require_once "'"$A"'/lib/balebk.php"; echo bk_state()["code"];')
 php -r 'require "'"$A"'/bootstrap.php"; App::q("DELETE FROM ws_docs WHERE ws_id=9");'
+KH=""; [ -f "$A/keys/license_private.pem" ] && { KH=$(sha256sum "$A/keys/license_private.pem" | cut -c1-64); mv "$A/keys/license_private.pem" /tmp/lk.bak; }
 printf '%s\n%s\n%s\n' "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ" "$CODE" "$KEY" | php "$A/restore_bale.php" >/dev/null || { echo "::error::bale restore"; exit 1; }
+[ -z "$KH" ] || [ "$(sha256sum "$A/keys/license_private.pem" 2>/dev/null | cut -c1-64)" = "$KH" ] || { echo "::error::license key not restored from backup"; exit 1; }
 [ "$(php -r 'require "'"$A"'/bootstrap.php"; echo App::one("SELECT COUNT(*) c FROM ws_docs WHERE ws_id=9")["c"];')" = 2 ] || { echo "::error::bale restore incomplete"; exit 1; }
 printf '%s\n%s\n%s\n' "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ" "$CODE" "AAAA$KEY" | php "$A/restore_bale.php" >/dev/null 2>&1 && { echo "::error::wrong key accepted"; exit 1; }
-kill $RM 2>/dev/null; unset TZ_BALE_API; echo "✓ bale backup + full restore"
+kill $RM 2>/dev/null; unset TZ_BALE_API; echo "✓ bale backup + full restore (with signing key)"
 # هر ۵ دقیقه به هاست ذخیره + بازیابی تازه‌ترین تغییرات از آن‌جا
 cp "$S/hosts/r/index.php" $HT/h1/public_html/abcdefgh12341/index.php
 php -S 127.0.0.1:8095 -t $HT/h1/public_html >/dev/null 2>&1 & R1=$!; sleep 1

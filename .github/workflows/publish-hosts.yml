@@ -1,0 +1,34 @@
+# انتشار «دفترچهٔ آدرس» (فهرست دامنه‌های سرور، امضاشده) روی گیت‌هاب؛ برنامه‌ها وقتی به هیچ سروری نرسند از این‌جا می‌خوانند.
+# متن را از پنل مدیریت ← دامنه‌ها و جابه‌جایی سرور کپی کن. امضا با کلید عمومی بررسی می‌شود؛ متن جعلی پذیرفته نمی‌شود.
+name: Publish hosts
+on:
+  workflow_dispatch:
+    inputs:
+      token:
+        description: 'متن امضاشده از پنل مدیریت (دامنه‌ها و جابه‌جایی سرور)'
+        required: true
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify signature
+        env:
+          TOK: ${{ github.event.inputs.token }}
+        run: |
+          T=$(printf '%s' "$TOK" | tr -d ' \r\n')
+          printf '%s' "$T" | grep -Eq '^[A-Za-z0-9_-]{20,4000}\.[A-Za-z0-9_-]{100,1000}$' || { echo "::error::متن نادرست است"; exit 1; }
+          B=${T%%.*}; S=${T#*.}
+          d64(){ local s; s=$(printf '%s' "$1" | tr '_-' '/+'); while [ $(( ${#s} % 4 )) -ne 0 ]; do s="$s="; done; printf '%s' "$s" | base64 -d; }
+          d64 "$S" > sig.bin; printf '%s' "$B" > body.txt
+          openssl dgst -sha256 -verify .github/license_public.pem -signature sig.bin body.txt || { echo "::error::امضا درست نیست"; exit 1; }
+          J=$(d64 "$B"); echo "$J" | python3 -c 'import json,sys,re; j=json.load(sys.stdin); assert j["k"]=="hosts" and 0<len(j["d"])<=8 and all(re.match(r"^[a-z0-9.-]{3,80}$",x) for x in j["d"]); print("domains:",len(j["d"]))'
+          printf '%s\n' "$T" > hosts.tok
+      - name: Commit to main and dl
+        run: |
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add hosts.tok; git diff --cached --quiet || { git commit -qm "دفترچهٔ آدرس تازه"; git push -q; }
+          git fetch -q origin dl && git checkout -q -B dl origin/dl && git checkout -q main -- hosts.tok && git add hosts.tok && { git diff --cached --quiet || { git commit -qm "دفترچهٔ آدرس تازه"; git push -q origin dl; }; }
+          curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@dl/hosts.tok" || true

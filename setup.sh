@@ -256,6 +256,36 @@ certbot --nginx --cert-name tazmin-extra --expand "${A[@]}" --non-interactive --
   && { echo "✓ SSL فعال شد:"; for d in $OK; do echo "   https://$d"; done; } || echo "✗ گرفتن SSL نشد. چند دقیقه بعد دوباره بزن: sudo tazmin-domains"
 DM
 chmod 755 /usr/local/bin/tazmin-domains
+cat > /usr/local/bin/tazmin-move <<'MV'
+#!/usr/bin/env bash
+# انتقال به دامنهٔ تازه (روی سرور تازه بعد از tazmin-restore، یا روی همین سرور)
+# استفاده: sudo tazmin-move newdomain.ir
+#  ۱) رکورد A این چهار نشانی را به IP این سرور بده: api.  app.  www.  و خود دامنه
+#  ۲) این دستور: SSL، دامنهٔ اصلی، وبهوک همهٔ بازوهای بله، دفترچهٔ آدرس برنامه‌ها
+set -e; [ "$(id -u)" = 0 ] || { echo "با sudo اجرا کن"; exit 1; }
+D=$(echo "${1:-}" | tr 'A-Z' 'a-z' | sed -E 's#^(https?://)?(www\.|api\.|app\.)?##; s#/.*$##')
+echo "$D" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$' || { echo "استفاده: sudo tazmin-move newdomain.ir"; exit 1; }
+APP=/var/www/tazmin/tazmin_app; OLD=$(cat "$APP/.domain" 2>/dev/null || true); OB=${OLD#api.}
+IP=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++)if($i=="src")print $(i+1)}' | head -1); PUB=$(curl -fsS4 --max-time 8 https://api.ipify.org 2>/dev/null || true)
+BAD=0; for h in "api.$D" "app.$D" "$D" "www.$D"; do R=$(dig +short A "$h" | tail -1); if [ "$R" = "$IP" ] || [ "$R" = "$PUB" ]; then echo "✓ $h"; else echo "✗ $h هنوز به این سرور اشاره نمی‌کند (الان: ${R:-هیچ})"; BAD=1; fi; done
+[ "$BAD" = 0 ] || { echo "اول رکوردهای A را درست کن (گاهی تا یک ساعت طول می‌کشد) و دوباره بزن."; exit 1; }
+echo "⏳ SSL دامنهٔ اصلی تازه…"; tazmin-ssl "api.$D" || { echo "✗ SSL نشد"; exit 1; }
+echo "⏳ دامنه‌های کنار…"; X="app.$D $D www.$D"; [ -n "$OB" ] && [ "$OB" != "$D" ] && X="$X api.$OB app.$OB $OB www.$OB"; tazmin-domains $X || true
+echo "⏳ بازوهای بله و دفترچهٔ آدرس…"
+cd "$APP" && sudo -u www-data php -r '
+require "bootstrap.php"; require_once "lib/move.php";
+$d=$argv[1]; $e=move_book($d); echo $e===""?"✓ دفترچهٔ آدرس: دامنهٔ تازه اول فهرست\n":"✗ دفترچهٔ آدرس: $e\n";
+$r=move_rehook("https://api.".$d);
+printf("✓ بازوهای سایت: %d درست، %d خطا · بازوی مدیر: %s · بازوهای مشتری‌ها: %d درست، %d خطا\n",$r["site"][0],$r["site"][1],$r["admin"]?"درست":"—",$r["cust"][0],$r["cust"][1]);
+file_put_contents("/tmp/tz-hosts.tok", hb_token()."\n");' "$D"
+mv -f /tmp/tz-hosts.tok /root/hosts.tok 2>/dev/null && chmod 600 /root/hosts.tok || true
+echo
+echo "✓ تمام شد. کارهای باقی‌مانده (فهرست کامل در راهنمای جابه‌جایی):"
+echo "  ۱. گیت‌هاب ← Actions ← Publish hosts ← متن فایل /root/hosts.tok (عمومی است، رازی ندارد)"
+echo "  ۲. گیت‌هاب ← Settings ← Variables ← TZ_DEPLOY_BASES = https://api.$D"
+echo "  ۳. درگاه پرداخت، اینماد، کاوه‌نگار (IP تازه)، هاست‌های کمکی (sudo tazmin-hosts status)"
+MV
+chmod 755 /usr/local/bin/tazmin-move
 cat > /usr/local/bin/tazmin-update <<'UP'
 #!/usr/bin/env bash
 # به‌روزرسانی سرور: اول از گیت‌هاب؛ اگر نشد، از نسخه‌ای که GitHub Actions مستقیم به خود سرور فرستاده (storage/push)
@@ -468,6 +498,7 @@ tz_fin(){ # بعد از هر نوع بازیابی: دسترسی‌ها، به�
   local A=/var/www/tazmin/tazmin_app
   chown root:www-data "$A/config.php"; chmod 640 "$A/config.php"
   chown -R www-data:www-data "$A/storage" 2>/dev/null
+  [ -d "$A/keys" ] && { chown -R www-data:www-data "$A/keys"; chmod 700 "$A/keys"; chmod 600 "$A/keys/"* 2>/dev/null; }
   local BR; BR=$(php -r 'require "/var/www/tazmin/tazmin_app/bootstrap.php"; echo backup_root();' 2>/dev/null); [ -n "$BR" ] && chown -R www-data:www-data "$BR" 2>/dev/null
   runuser -u www-data -- php "$A/install.php" migrate >/dev/null 2>&1
   systemctl start cron 2>/dev/null; systemctl reload php*-fpm 2>/dev/null
