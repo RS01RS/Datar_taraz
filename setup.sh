@@ -469,6 +469,7 @@ mysql -e "DROP DATABASE IF EXISTS tazmin; CREATE DATABASE tazmin CHARACTER SET u
 mysql --default-character-set=utf8mb4 tazmin < "$T/db.sql"
 chown -R www-data:www-data "$APP/tazmin_app"; chmod 600 "$APP/tazmin_app/config.php"; [ -d "$APP/tazmin_app/keys" ] && chmod 700 "$APP/tazmin_app/keys" && chmod 600 "$APP/tazmin_app/keys/"*
 systemctl reload nginx 2>/dev/null || true; for s in $(systemctl list-units --type=service --all | grep -o 'php[0-9.]*-fpm' | sort -u); do systemctl restart "$s"; done
+{ [ -n "${TZ_DRILL:-}" ] || [ -f /root/.tz-drill ]; } && { systemctl stop cron 2>/dev/null; echo "🧪 تمرین: کارهای زمان‌دار خاموش ماند (پیامک تکراری به مشتری‌ها نمی‌رود)."; }
 echo "✓ بازگردانی تمام شد."
 echo "   مهم: یک بار بزن  sudo tazmin-update  تا آدرس پنل و دامنه‌های قبلی در وب‌سرور تنظیم شوند (رمز سورس را می‌پرسد)."
 D=$(cat $APP/tazmin_app/.domain 2>/dev/null); echo "   حالا رکورد A دامنه‌ها را به IP این سرور بده و بزن:  sudo tazmin-ssl ${D:-api.tazmintaraz.ir}"
@@ -501,7 +502,7 @@ tz_fin(){ # بعد از هر نوع بازیابی: دسترسی‌ها، به�
   [ -d "$A/keys" ] && { chown -R www-data:www-data "$A/keys"; chmod 700 "$A/keys"; chmod 600 "$A/keys/"* 2>/dev/null; }
   local BR; BR=$(php -r 'require "/var/www/tazmin/tazmin_app/bootstrap.php"; echo backup_root();' 2>/dev/null); [ -n "$BR" ] && chown -R www-data:www-data "$BR" 2>/dev/null
   runuser -u www-data -- php "$A/install.php" migrate >/dev/null 2>&1
-  systemctl start cron 2>/dev/null; systemctl reload php*-fpm 2>/dev/null
+  if [ -n "${TZ_DRILL:-}" ] || [ -f /root/.tz-drill ]; then systemctl stop cron 2>/dev/null; echo "🧪 تمرین: کارهای زمان‌دار (پیامک یادآوری، پشتیبان، بازوها) خاموش ماند تا به مشتری‌ها پیام تکراری نرود."; else systemctl start cron 2>/dev/null; fi; systemctl reload php*-fpm 2>/dev/null
   [ "$1" = 0 ] && { echo; echo "✅ تمام شد. حالا در ArvanCloud رکورد A دامنه‌ها را روی IP همین سرور بگذار؛"; echo "   مشتری‌ها با همان حساب و اطلاعات، بدون ورود دوباره، ادامه می‌دهند."; echo "   بعد بزن: sudo tazmin-check"; }
 }
 if [ "${1:-}" != site ]; then echo "⚠️ همهٔ اطلاعات فعلی این سرور با پشتیبان جایگزین می‌شود."; read -rp "ادامه؟ (yes) " OK; [ "$OK" = yes ] || exit 1; fi
