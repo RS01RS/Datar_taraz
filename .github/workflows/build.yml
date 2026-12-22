@@ -96,7 +96,7 @@ jobs:
           (cd "$SRC/app/src/main/assets" && zip -qr -X "$RUNNER_TEMP/web.zip" . -x "tessdata/*")
           rm -rf "$SRC"
           gh release create "v${{ github.run_number }}" Factor-Saz.apk \
-            --title "تضمین تراز v${{ github.run_number }}" \
+            --title "دفتر تراز v${{ github.run_number }}" \
             --notes "Made by (R.S) · فایل Factor-Saz.apk را دانلود و نصب کن (روی همهٔ گوشی‌های اندروید ۷ به بالا). همهٔ فاکتورها فقط روی همین گوشی ذخیره می‌شوند." \
             --repo "${{ github.repository }}"
 

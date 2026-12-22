@@ -1,6 +1,6 @@
-//! تضمین تراز — سرور شبکهٔ محلی (LAN)
+//! دفتر تراز — سرور شبکهٔ محلی (LAN)
 //! یک کامپیوتر «سرور» می‌شود؛ بقیه (ویندوز، اندروید با وای‌فای، مرورگر) با نام کاربری و رمز وارد می‌شوند.
-//! اطلاعات در دیتابیس SQLite رمزنگاری‌شده («اسناد\تضمین تراز\شبکه») نگه داشته می‌شود؛ کلید جدا در AppData.
+//! اطلاعات در دیتابیس SQLite رمزنگاری‌شده («اسناد\دفتر تراز\شبکه») نگه داشته می‌شود؛ کلید جدا در AppData.
 //! مدیریت (کاربران، آنلاین‌ها، گزارش کار، تنظیمات، پشتیبان) فقط روی خود کامپیوتر سرور (IPC) است، نه کلاینت‌ها.
 
 use std::io::{Read, Write};
@@ -119,7 +119,7 @@ fn ok_rid(r: &str) -> bool { !r.is_empty() && r.len() <= 80 && r.bytes().all(|b|
 fn clean_txt(s: &str, n: usize) -> String { s.chars().map(|c| if c == '\t' || c == '\n' || c == '\r' { ' ' } else { c }).take(n).collect::<String>().trim().to_string() }
 fn rand_bytes32() -> [u8; 32] { let h = rand_hex(64); let mut k = [0u8; 32]; for i in 0..32 { k[i] = u8::from_str_radix(&h[2 * i..2 * i + 2], 16).unwrap_or(0); } k }
 
-/// dir = پوشهٔ دیتابیس (اسناد\تضمین تراز\شبکه)، keyf = فایل کلید (AppData)
+/// dir = پوشهٔ دیتابیس (اسناد\دفتر تراز\شبکه)، keyf = فایل کلید (AppData)
 pub fn init(dir: PathBuf, keyf: PathBuf) -> Result<(), String> {
     if store::is_open() { return Ok(()); }
     let _ = std::fs::create_dir_all(dir.join("app"));
@@ -390,7 +390,7 @@ pub fn route(r: &Req) -> Res {
                 }
                 Res { code: 200, ctype: ctype(&n), body: b }
             }
-            None if n == "index.html" => Res { code: 200, ctype: "text/html; charset=utf-8", body: "<!doctype html><meta charset=utf-8><body dir=rtl style='font-family:Tahoma;padding:40px'><h2>تضمین تراز — سرور شبکه</h2><p>برنامه هنوز روی کامپیوتر سرور آماده نشده. یک بار برنامهٔ ویندوز را روی کامپیوتر سرور با اینترنت باز کن.</p>".as_bytes().to_vec() },
+            None if n == "index.html" => Res { code: 200, ctype: "text/html; charset=utf-8", body: "<!doctype html><meta charset=utf-8><body dir=rtl style='font-family:Tahoma;padding:40px'><h2>دفتر تراز — سرور شبکه</h2><p>برنامه هنوز روی کامپیوتر سرور آماده نشده. یک بار برنامهٔ ویندوز را روی کامپیوتر سرور با اینترنت باز کن.</p>".as_bytes().to_vec() },
             None => txt(404, "not found".into()),
         };
     }

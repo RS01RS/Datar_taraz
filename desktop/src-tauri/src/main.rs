@@ -1,4 +1,4 @@
-// تضمین تراز — نسخهٔ ویندوز: پنجرهٔ برنامه که نسخهٔ وب سرور را باز می‌کند
+// دفتر تراز — نسخهٔ ویندوز: پنجرهٔ برنامه که نسخهٔ وب سرور را باز می‌کند
 // + پل سخت‌افزار برای صندوق: کارتخوان شبکه‌ای (TCP)، درگاه سریال/USB (کارتخوان، ترازو، چاپگر)، چاپگر شبکه
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
@@ -66,11 +66,11 @@ async fn hw_serial(port: String, baud: u32, data: String, read_ms: u64) -> Resul
     }).await.map_err(|e| e.to_string())?
 }
 
-/// پوشهٔ «اسناد\تضمین تراز» (مثل Download/تضمین تراز در اندروید)
+/// پوشهٔ «اسناد\دفتر تراز» (مثل Download/دفتر تراز در اندروید)
 fn base_dir() -> std::path::PathBuf {
     let home = std::env::var("USERPROFILE").map(std::path::PathBuf::from).unwrap_or_else(|_| std::env::temp_dir());
     let docs = home.join("Documents");
-    (if docs.is_dir() { docs } else { home }).join("تضمین تراز")
+    (if docs.is_dir() { docs } else { home }).join("تضمین تراز")  // نام پوشهٔ داده عوض نمی‌شود تا فایل‌های قبلی گم نشوند
 }
 fn clean(p: &str) -> String {
     p.chars().map(|c| if "<>:\"/\\|?*".contains(c) || (c as u32) < 32 { '-' } else { c }).collect::<String>().trim().trim_matches('.').chars().take(120).collect()
@@ -98,7 +98,7 @@ fn write_in(base: std::path::PathBuf, folder: &str, name: &str, bytes: &[u8], ke
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// ذخیرهٔ فایل در «اسناد\تضمین تراز\پوشه»؛ keep>0 یعنی فقط همین تعداد فایل آخر پوشه بماند (پشتیبان خودکار)
+/// ذخیرهٔ فایل در «اسناد\دفتر تراز\پوشه»؛ keep>0 یعنی فقط همین تعداد فایل آخر پوشه بماند (پشتیبان خودکار)
 #[tauri::command]
 fn fs_save(folder: String, name: String, data: String, keep: u32) -> Result<String, String> {
     let bytes = B64.decode(data.as_bytes()).map_err(|e| e.to_string())?;
@@ -115,7 +115,7 @@ fn save_dir() -> Option<std::path::PathBuf> {
 #[tauri::command]
 async fn fs_pick_dir(app: tauri::AppHandle) -> Result<String, String> {
     use tauri_plugin_dialog::DialogExt;
-    let picked = app.dialog().file().set_title("محل ذخیرهٔ فایل‌های تضمین تراز").blocking_pick_folder();
+    let picked = app.dialog().file().set_title("محل ذخیرهٔ فایل‌های دفتر تراز").blocking_pick_folder();
     let Some(fp) = picked else { return Ok(String::new()) };
     let p = fp.into_path().map_err(|e| e.to_string())?;
     std::fs::write(save_dir_file(), p.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
@@ -171,7 +171,7 @@ fn open_take() -> String {
     }
 }
 
-/// نشان دادن فایل یا پوشه در File Explorer (فقط داخل پوشهٔ تضمین تراز)
+/// نشان دادن فایل یا پوشه در File Explorer (فقط داخل پوشهٔ دفتر تراز)
 #[tauri::command]
 fn fs_reveal(path: String) -> Result<(), String> {
     let base = base_dir();
@@ -244,10 +244,10 @@ async fn win_update(app: tauri::AppHandle, url: String, sha: String) -> Result<(
     let sha = sha.trim().to_lowercase();
     if !url.starts_with("https://") || url.len() > 500 || url.chars().any(|c| c == '\'' || c == '"' || c == '`' || c == '$' || (c as u32) < 33) { return Err("bad url".into()); }
     if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) { return Err("bad sha".into()); }
-    // فقط از سرورهای خود تضمین تراز (نه هر آدرسی)
+    // فقط از سرورهای خود دفتر تراز (نه هر آدرسی)
     let host = url.trim_start_matches("https://").split(['/', '?', ':']).next().unwrap_or("").to_lowercase();
     let ok = ["tazmintaraz.ir", "tazminhesabdari.ir", "taraztazmin.ir"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
-    if !ok { return Err("فقط از سرور تضمین تراز".into()); }
+    if !ok { return Err("فقط از سرور دفتر تراز".into()); }
     let f = tauri::async_runtime::spawn_blocking(move || -> Result<std::path::PathBuf, String> {
         let dir = std::env::temp_dir().join("TazminTarazUpdate");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

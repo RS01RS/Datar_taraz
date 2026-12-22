@@ -1,4 +1,4 @@
-# نسخهٔ ویندوز «تضمین تراز»: یک پنجرهٔ سبک (Tauri + WebView2) که نسخهٔ وب سرور را باز می‌کند
+# نسخهٔ ویندوز «دفتر تراز»: یک پنجرهٔ سبک (Tauri + WebView2) که نسخهٔ وب سرور را باز می‌کند
 name: Build Windows
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view desktop --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create desktop --latest=false --title "تضمین تراز — نسخهٔ ویندوز" --notes "نصب‌کنندهٔ ویندوز ۱۰ و ۱۱. فایل Tazmin-Taraz-Setup.exe را دانلود و اجرا کنید." --repo "${{ github.repository }}"
+          gh release view desktop --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create desktop --latest=false --title "دفتر تراز — نسخهٔ ویندوز" --notes "نصب‌کنندهٔ ویندوز ۱۰ و ۱۱. فایل Tazmin-Taraz-Setup.exe را دانلود و اجرا کنید." --repo "${{ github.repository }}"
           gh release upload desktop out/Tazmin-Taraz-Setup.exe --clobber --repo "${{ github.repository }}"
           gh release edit desktop --latest=false --notes "نسخهٔ ویندوز 2.0.${{ github.run_number }} — نصب‌کنندهٔ ویندوز ۱۰ و ۱۱. فایل Tazmin-Taraz-Setup.exe را دانلود و اجرا کنید." --repo "${{ github.repository }}"
       - name: Mirror to branch "win" (for jsDelivr / raw, reachable from Iran)

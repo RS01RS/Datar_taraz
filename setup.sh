@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# نصب خودکار سرور «تضمین تراز» روی Ubuntu 22.04 / 24.04
+# نصب خودکار سرور «دفتر تراز» روی Ubuntu 22.04 / 24.04
 # اجرا:  curl -fsSL https://cdn.jsdelivr.net/gh/RS01RS/Factor-Saz@main/setup.sh | sudo bash
 # هیچ رمز یا کلیدی داخل این فایل نیست؛ همه‌چیز موقع اجرا پرسیده می‌شود و فقط روی خود سرور می‌ماند.
 set -euo pipefail
@@ -17,11 +17,11 @@ grep -qi ubuntu /etc/os-release || warn "این اسکریپت برای Ubuntu �
 APP=/var/www/tazmin
 IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++)if($i=="src")print $(i+1)}' | head -1); [ -n "$IP" ] || IP=$(hostname -I | awk '{print $1}')
 echo "=============================================="
-echo "   نصب سرور تضمین تراز   ·   IP این سرور: $IP"
+echo "   نصب سرور دفتر تراز   ·   IP این سرور: $IP"
 echo "=============================================="
 
 if [ -f "$APP/tazmin_app/config.php" ]; then
-  warn "تضمین تراز قبلاً روی این سرور نصب شده. فقط کد به‌روز می‌شود؛ تنظیمات و اطلاعات دست نمی‌خورد."
+  warn "دفتر تراز قبلاً روی این سرور نصب شده. فقط کد به‌روز می‌شود؛ تنظیمات و اطلاعات دست نمی‌خورد."
   UPDATE=1
 else UPDATE=0; fi
 
@@ -337,7 +337,7 @@ cat > /usr/local/bin/tazmin-info <<'INF'
 # خلاصهٔ وضعیت سرور؛ با --secrets رمزها و کلیدها را هم (فقط روی همین سرور) نشان می‌دهد
 APP=/var/www/tazmin; CF=$APP/tazmin_app/config.php
 D=$(cat $APP/tazmin_app/.domain 2>/dev/null); P=$(sudo cat $APP/tazmin_app/.panel 2>/dev/null)
-echo "================ تضمین تراز ================"
+echo "================ دفتر تراز ================"
 echo "دامنهٔ اصلی:        ${D:-—}"
 echo "دامنه‌های اضافه:    $(cat $APP/tazmin_app/.domains 2>/dev/null | tr '\n' ' ')"
 echo "آدرس پنل مدیریت:    https://${D}/${P}/"
@@ -426,7 +426,7 @@ APP=/var/www/tazmin; [ -d "$APP/tazmin_app" ] || { echo "✗ اول برنامه
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 read -r -s -p "رمز پشتیبان: " PW </dev/tty; echo; printf '%s' "$PW" > "$T/p"; chmod 600 "$T/p"
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$F" -out "$T/all.tgz" -pass file:"$T/p" 2>/dev/null || { echo "✗ رمز اشتباه است یا فایل خراب است"; exit 1; }
-tar xzf "$T/all.tgz" -C "$T"; grep -q '^tazmin-full' "$T/INFO" || { echo "✗ این فایل پشتیبان کامل تضمین تراز نیست"; exit 1; }
+tar xzf "$T/all.tgz" -C "$T"; grep -q '^tazmin-full' "$T/INFO" || { echo "✗ این فایل پشتیبان کامل دفتر تراز نیست"; exit 1; }
 echo "پشتیبان: $(cat "$T/INFO")"; read -r -p "اطلاعات فعلی این سرور با پشتیبان جایگزین شود؟ (yes/no) " OK </dev/tty; [ "$OK" = "yes" ] || { echo "لغو شد"; exit 1; }
 echo "⏳ فایل‌ها و تنظیمات…"; cp -a "$APP/tazmin_app/config.php" "$T/config.new.php" 2>/dev/null || true
 NEWP=$(cat "$APP/tazmin_app/.panel" 2>/dev/null); tar xzf "$T/files.tgz" -C "$APP"; OLDP=$(cat "$APP/tazmin_app/.panel" 2>/dev/null)
@@ -585,7 +585,7 @@ HS
 chmod 755 /usr/local/bin/tazmin-hosts
 cat > /usr/local/bin/tazmin-mail <<'ML'
 #!/usr/bin/env bash
-# سرور ایمیل تضمین تراز روی همین سرور:
+# سرور ایمیل دفتر تراز روی همین سرور:
 #   info@ و support@ صندوق کامل (خواندن در Gmail، Outlook یا برنامهٔ ایمیل گوشی، و ارسال از همان نشانی)
 #   support@ هر ایمیل رسیده را تیکت پشتیبانی هم می‌کند؛ no-reply@ فقط برای ایمیل‌های خودکار برنامه است
 #   sudo tazmin-mail              راه‌اندازی یا تکمیل (هر بار امن است)
@@ -655,7 +655,7 @@ check) need
   for pt in 25 587 993 995; do timeout 4 bash -c "exec 3<>/dev/tcp/127.0.0.1/$pt" 2>/dev/null && g "پورت $pt باز" || b "پورت $pt جواب نمی‌دهد"; done
   echo "صف ارسال: $(mailq | tail -1)"; exit 0;;
 test) need; TO="${2:-}"; [[ "$TO" =~ ^[^@\ ]+@[^@\ ]+\.[a-z]{2,}$ ]] || { echo "مثال: sudo tazmin-mail test you@gmail.com"; exit 1; }
-  printf 'Subject: =?UTF-8?B?%s?=\nFrom: no-reply@%s\nReply-To: support@%s\nTo: %s\nContent-Type: text/plain; charset=UTF-8\n\n%s\n' "$(printf 'آزمایش ایمیل تضمین تراز' | base64 -w0)" "$MD" "$MD" "$TO" "اگر این ایمیل را می‌بینی، سرور ایمیل کار می‌کند ✅" | sendmail -f "no-reply@$MD" "$TO"
+  printf 'Subject: =?UTF-8?B?%s?=\nFrom: no-reply@%s\nReply-To: support@%s\nTo: %s\nContent-Type: text/plain; charset=UTF-8\n\n%s\n' "$(printf 'آزمایش ایمیل دفتر تراز' | base64 -w0)" "$MD" "$MD" "$TO" "اگر این ایمیل را می‌بینی، سرور ایمیل کار می‌کند ✅" | sendmail -f "no-reply@$MD" "$TO"
   sleep 5; grep -E "to=<$TO>" /var/log/mail.log 2>/dev/null | tail -1 | grep -o 'status=.*' | head -c 300; echo
   echo "ایمیل را (پوشهٔ اسپم را هم) نگاه کن. اگر status=sent نبود، خروجی بالا را برای پشتیبانی بفرست."; exit 0;;
 esac
@@ -778,7 +778,7 @@ enabled = true
 F2
 systemctl restart fail2ban >/dev/null 2>&1 && g "fail2ban جلوی حدس رمز صندوق‌ها را می‌گیرد"
 # ---- برنامه: ایمیل‌های خودکار از no-reply@، پاسخ‌ها به support@ ----
-sudo -u www-data php -r 'require "/var/www/tazmin/tazmin_app/bootstrap.php"; $d=$argv[1]; $c = mail_cfg(); $c = array_merge($c, ["on"=>1,"host"=>"127.0.0.1","port"=>25,"sec"=>"none","user"=>"","pass"=>"","from"=>"no-reply@$d","reply"=>"support@$d","support"=>"support@$d","info"=>"info@$d","name"=>$c["name"] ?: "تضمین تراز"]); setting_set("mail_cfg", json_encode($c, JSON_UNESCAPED_UNICODE)); echo "ok";' "$MD" >/dev/null && g "پنل ← ایمیل تنظیم شد: no-reply@$MD (خودکار)، support@$MD (پشتیبانی و تیکت)، info@$MD"
+sudo -u www-data php -r 'require "/var/www/tazmin/tazmin_app/bootstrap.php"; $d=$argv[1]; $c = mail_cfg(); $c = array_merge($c, ["on"=>1,"host"=>"127.0.0.1","port"=>25,"sec"=>"none","user"=>"","pass"=>"","from"=>"no-reply@$d","reply"=>"support@$d","support"=>"support@$d","info"=>"info@$d","name"=>$c["name"] ?: "دفتر تراز"]); setting_set("mail_cfg", json_encode($c, JSON_UNESCAPED_UNICODE)); echo "ok";' "$MD" >/dev/null && g "پنل ← ایمیل تنظیم شد: no-reply@$MD (خودکار)، support@$MD (پشتیبانی و تیکت)، info@$MD"
 show_dns; show_client
 ML
 chmod 755 /usr/local/bin/tazmin-mail
@@ -800,7 +800,7 @@ DK
 chmod 755 /usr/local/bin/tazmin-deploy-key
 cat > /usr/local/bin/tazmin-security <<'SEC'
 #!/usr/bin/env bash
-# بررسی امنیت سرور تضمین تراز و (با اجازه) سخت‌تر کردن آن
+# بررسی امنیت سرور دفتر تراز و (با اجازه) سخت‌تر کردن آن
 G='\033[1;32m✓\033[0m'; R='\033[1;31m✗\033[0m'; Y='\033[1;33m!\033[0m'
 echo "======== امنیت سرور ========"
 ufw status | grep -q "Status: active" && echo -e "$G دیوار آتش (ufw) روشن" || echo -e "$R دیوار آتش خاموش  ←  sudo ufw allow OpenSSH; sudo ufw allow 'Nginx Full'; sudo ufw enable"
