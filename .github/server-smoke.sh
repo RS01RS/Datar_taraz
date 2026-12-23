@@ -163,6 +163,12 @@ chk ws-none "http://127.0.0.1:$P/v1/sync/info?ws=-1" 200 '"own":null' "${H[@]}" 
 chk ws-push2 "http://127.0.0.1:$P/v1/sync/push" 200 '"n":1' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WS2"',"ch":[{"c":"invoices","i":"acct2inv","d":{"id":"acct2inv"}}]}'
 chk ws-pull1 "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'acct2inv' /tmp/body && { echo "::error::account 2 data leaked into account 1"; exit 1; } || true
+# خواندن کامل یک بخش (گزارش روی دستگاه کاری): صفحه‌بندی و جدا بودن حساب‌ها
+chk ws-col2 "http://127.0.0.1:$P/v1/sync/col?ws=$WS2&col=invoices" 200 'acct2inv' "${H[@]}" -H "Authorization: Bearer $TOK"
+chk ws-col1 "http://127.0.0.1:$P/v1/sync/col?ws=$WSN&col=invoices&after=acct" 200 '"more":false' "${H[@]}" -H "Authorization: Bearer $TOK"
+grep -q 'acct2inv' /tmp/body && { echo "::error::col: account 2 data in account 1"; exit 1; } || true
+chk ws-colbad "http://127.0.0.1:$P/v1/sync/col?ws=$WSN&col=in-v" 400 'bad' "${H[@]}" -H "Authorization: Bearer $TOK"
+echo "✓ full collection read"
 chk ws-open-old "http://127.0.0.1:$P/v1/sync/open" 200 "\"ws\":$WSN" "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"name":""}'
 # خواندن هوشمند فاکتور: بدون کلید ← 503 (برنامه خودکار روش قبلی را می‌رود)
 chk ocr-novis "http://127.0.0.1:$P/v1/ocr/invoice" 503 'novis' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"img":"AAAA"}'
