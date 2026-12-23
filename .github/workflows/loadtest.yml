@@ -75,7 +75,9 @@ jobs:
           st=[json.loads(l) for l in open('art/stat.jsonl')] if glob.glob('art/stat.jsonl') else []
           k=len(S); o={'shards':k,'vus_max':sum((x.get('vus_max') or 0) for x in S),'reqs':int(sum((x.get('reqs') or 0) for x in S)),
             'rps':round(sum((x.get('rps') or 0) for x in S),1),'p50':round(max([x.get('p50') or 0 for x in S] or [0])),'p95':round(max([x.get('p95') or 0 for x in S] or [0])),
-            'fail':round(100*max([x.get('err') or 0 for x in S] or [0]),2),'ratelimited':int(sum(x.get('rl') or 0 for x in S)),'aborted':any(x.get('aborted') for x in S),'stages':[]}
+            'fail':round(100*max([x.get('err') or 0 for x in S] or [0]),2),'ratelimited':int(sum(x.get('rl') or 0 for x in S)),'aborted':any(x.get('aborted') for x in S),'status':{},'stages':[]}
+          for x in S:
+            for kk,vv in (x.get('status') or {}).items(): o['status'][kk]=o['status'].get(kk,0)+int(vv)
           per=S[0]['per'] if S else 0
           for i in range(6):
             a=[x['stages'][i] for x in S if len(x.get('stages',[]))>i]

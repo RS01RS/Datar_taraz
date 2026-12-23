@@ -15,7 +15,8 @@ export const options = {
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'max'],
   discardResponseBodies: false,
 };
-const realErr = new Rate('real_err'), rl = new Counter('ratelimited');
+const realErr = new Rate('real_err'), rl = new Counter('ratelimited'), SC = {};
+['0', '4xx', '404', '500', '502', '503', '504', '5xx'].forEach(k => { SC[k] = new Counter('st_' + k); });
 const stageLat = ST.map((_, i) => new Trend('lat_s' + (i + 1), true)), stageErr = ST.map((_, i) => new Rate('err_s' + (i + 1)));
 const t0 = Date.now();
 function stage() { let m = (Date.now() - t0) / 60000 / SCALE, a = 0; for (let i = 0; i < ST.length; i++) { a += ST[i][0]; if (m < a) return i; } return ST.length - 1; }
@@ -23,6 +24,7 @@ const H = { 'Content-Type': 'application/json', 'X-TT-Client': 'web/L2', 'Accept
 function rec(r, kind) {
   const s = stage(), isRL = r.status === 503 && String(r.body || '').indexOf('Temporarily') >= 0;
   if (isRL) { rl.add(1); return; }
+  const k = String(r.status); if (r.status === 0 || (r.status >= 400 && r.status !== 200)) (SC[k] || (r.status >= 500 ? SC['5xx'] : SC['4xx'])).add(1);
   const bad = r.status === 0 || r.status >= 500;
   realErr.add(bad); stageErr[s].add(bad); if (!bad) stageLat[s].add(r.timings.duration);
 }
@@ -55,6 +57,7 @@ export function handleSummary(d) {
   ST.forEach((_, i) => o.stages.push({ f: ST[i][1], p50: v('lat_s' + (i + 1), 'med'), p95: v('lat_s' + (i + 1), 'p(95)'), err: v('err_s' + (i + 1), 'rate'), n: v('lat_s' + (i + 1), 'count') }));
   o.reqs = v('http_reqs', 'count'); o.rps = v('http_reqs', 'rate'); o.p50 = v('http_req_duration', 'med'); o.p95 = v('http_req_duration', 'p(95)');
   o.err = v('real_err', 'rate'); o.rl = v('ratelimited', 'count') || 0; o.vus_max = v('vus_max', 'max'); o.aborted = !!(d.state && d.state.testRunDurationMs < (ST.reduce((a, x) => a + x[0], 0) * 60000 * SCALE * 0.95));
+  o.status = {}; ['0', '4xx', '404', '500', '502', '503', '504', '5xx'].forEach(k => { const c = v('st_' + k, 'count'); if (c) o.status[k] = c; });
   o.dur_min = d.state ? Math.round(d.state.testRunDurationMs / 600) / 100 : null;
   return { ['shard-' + SHARD + '.json']: JSON.stringify(o), stdout: JSON.stringify(o) + '\n' };
 }
