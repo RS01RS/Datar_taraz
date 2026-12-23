@@ -193,7 +193,7 @@ J=/tmp/cojar; rm -f $J
 [ "$(curl -s -o /dev/null -w '%{http_code}' -c $J -X POST -d 'a=login&user=webadm&pass=secret9' "http://127.0.0.1:$P/co/")" = 303 ] || { echo "::error::co web login"; exit 1; }
 curl -s -b $J "http://127.0.0.1:$P/co/" > /tmp/coweb; grep -q 'cash' /tmp/coweb || { echo "::error::co web page"; exit 1; }
 CSRF=$(grep -o 'name="csrf" value="[a-f0-9]*"' /tmp/coweb | head -1 | sed 's/.*value="//;s/"//')
-curl -s -b $J -X POST -d "a=user&csrf=$CSRF&user=web2&name=x&pass=secret3&active=1&p[parties][]=v" "http://127.0.0.1:$P/co/" | grep -q 'کاربر ذخیره شد' || { echo "::error::co web add user"; exit 1; }
+curl -s -b $J -X POST -d "a=user&csrf=$CSRF&user=web2&name=x&pass=secret3&active=1&p[parties][]=v" "http://127.0.0.1:$P/co/" > /tmp/coadd; grep -q 'کاربر ذخیره شد' /tmp/coadd || { echo "::error::co web add user (csrf ${#CSRF})"; sed 's/<[^>]*>/ /g' /tmp/coadd | tr -s ' \n' | head -c 600; echo; tail -20 /tmp/php-api.log; exit 1; }
 curl -s -b $J -X POST -d "a=user&user=web3&pass=secret3" "http://127.0.0.1:$P/co/" | grep -q 'نامعتبر' || { echo "::error::co web csrf"; exit 1; }
 curl -s -b $J "http://127.0.0.1:$P/co/export" | php -r '$j=json_decode(stream_get_contents(STDIN),true); exit(is_array($j)&&count($j["docs"])>=2?0:1);' || { echo "::error::co web export"; exit 1; }
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P/co/export")" = 200 ] && ! curl -s "http://127.0.0.1:$P/co/export" | grep -q '"docs"' || { echo "::error::co export without login"; exit 1; }
