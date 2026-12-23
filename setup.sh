@@ -212,8 +212,12 @@ cat > /etc/cron.d/tazmin <<CR
 7 * * * * www-data nice -n 19 ionice -c3 php $APP/tazmin_app/cron.php balebk >/dev/null 2>&1
 */5 * * * * www-data nice -n 19 ionice -c3 php $APP/tazmin_app/cron.php hostsync >/dev/null 2>&1
 */10 * * * * www-data nice -n 19 ionice -c3 php $APP/tazmin_app/cron.php pkg tick >/dev/null 2>&1
+23 * * * * root command -v vnstat >/dev/null && vnstat --json m > $APP/tazmin_app/storage/vnstat.json.t 2>/dev/null && chown www-data:www-data $APP/tazmin_app/storage/vnstat.json.t && mv -f $APP/tazmin_app/storage/vnstat.json.t $APP/tazmin_app/storage/vnstat.json
 CR
 chmod 644 /etc/cron.d/tazmin
+# شمارش ترافیک کارت شبکه (برای کارت «ترافیک ماهانه» در پنل مدیریت)
+command -v vnstat >/dev/null || timeout 300 apt-get install -y -qq vnstat >/dev/null 2>&1 || true
+systemctl enable --now vnstat >/dev/null 2>&1 || true
 ok "cron"
 ( runuser -u www-data -- php "$APP/tazmin_app/cron.php" apk >/dev/null 2>&1 & )   # فایل نصبی برنامه روی سرور (پس‌زمینه)
 
