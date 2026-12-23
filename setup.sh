@@ -303,6 +303,24 @@ echo "  ۲. گیت‌هاب ← Settings ← Variables ← TZ_DEPLOY_BASES = htt
 echo "  ۳. درگاه پرداخت، اینماد، کاوه‌نگار (IP تازه)، هاست‌های کمکی (sudo tazmin-hosts status)"
 MV
 chmod 755 /usr/local/bin/tazmin-move
+cat > /usr/local/bin/tazmin-company <<'CO'
+#!/usr/bin/env bash
+# سرور اختصاصی شرکت (حالت سازمانی): روشن کردن و ساخت مدیر شرکت
+# استفاده: sudo tazmin-company          ← روشن کردن + ساخت یا تغییر رمز مدیر
+#          sudo tazmin-company status   ← وضعیت
+#          sudo tazmin-company off      ← خاموش کردن (اطلاعات می‌ماند)
+set -e; [ "$(id -u)" = 0 ] || { echo "با sudo اجرا کن"; exit 1; }
+APP=/var/www/tazmin/tazmin_app; RUN() { sudo -u www-data php "$APP/company_cli.php" "$@"; }
+case "${1:-}" in
+  status) RUN status; exit;;
+  off) RUN off; exit;;
+esac
+read -rp "نام کاربری مدیر شرکت (انگلیسی، مثل admin): " U
+read -rsp "رمز (حداقل ۶ حرف): " P1; echo; read -rsp "تکرار رمز: " P2; echo
+[ "$P1" = "$P2" ] || { echo "✗ دو رمز یکی نیست"; exit 1; }
+printf '%s\n' "$P1" | RUN init "$U" >/dev/null && echo "✓ حالت سازمانی روشن شد. صفحهٔ مدیریت: https://<نشانی این سرور>/co/  ·  اتصال دستگاه‌ها: همکاران ← اتصال به سرور شبکه"
+CO
+chmod 755 /usr/local/bin/tazmin-company
 cat > /usr/local/bin/tazmin-update <<'UP'
 #!/usr/bin/env bash
 # به‌روزرسانی سرور: اول از گیت‌هاب؛ اگر نشد، از نسخه‌ای که GitHub Actions مستقیم به خود سرور فرستاده (storage/push)

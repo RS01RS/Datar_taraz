@@ -185,6 +185,18 @@ curl -s -H "Authorization: Bearer $BT" "http://127.0.0.1:$P/lan/pull?since=0" | 
 curl -s -X POST -H "Authorization: Bearer $BT" --data-binary 'abc.def-ghi' "http://127.0.0.1:$P/lan/lic" | grep -qx ok && curl -s -H "Authorization: Bearer $CT" "http://127.0.0.1:$P/lan/lic" | grep -qx 'abc.def-ghi' || { echo "::error::co lic"; exit 1; }
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $CT" --data-binary 'x' "http://127.0.0.1:$P/lan/lic")" = 403 ] || { echo "::error::co lic by member"; exit 1; }
 curl -s -X POST -H "Authorization: Bearer $CT" "http://127.0.0.1:$P/lan/logout" >/dev/null; [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CT" "http://127.0.0.1:$P/lan/me")" = 401 ] || { echo "::error::co logout"; exit 1; }
+# صفحهٔ مدیریت شرکت (/co/) و دستور خط فرمان
+printf 'secret9\n' | php "$A/company_cli.php" init webadm | grep -qx ok || { echo "::error::co cli init"; exit 1; }
+php "$A/company_cli.php" status | grep -q '^on' || { echo "::error::co cli status"; exit 1; }
+J=/tmp/cojar; rm -f $J
+[ "$(curl -s -o /dev/null -w '%{http_code}' -c $J -X POST -d 'a=login&user=webadm&pass=bad' "http://127.0.0.1:$P/co/")" = 200 ] && ! grep -q tzco $J || { echo "::error::co web bad login"; exit 1; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' -c $J -X POST -d 'a=login&user=webadm&pass=secret9' "http://127.0.0.1:$P/co/")" = 303 ] || { echo "::error::co web login"; exit 1; }
+curl -s -b $J "http://127.0.0.1:$P/co/" > /tmp/coweb; grep -q 'cash' /tmp/coweb || { echo "::error::co web page"; exit 1; }
+CSRF=$(grep -o 'name="csrf" value="[a-f0-9]*"' /tmp/coweb | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b $J -X POST -d "a=user&csrf=$CSRF&user=web2&name=x&pass=secret3&active=1&p[parties][]=v" "http://127.0.0.1:$P/co/" | grep -q 'کاربر ذخیره شد' || { echo "::error::co web add user"; exit 1; }
+curl -s -b $J -X POST -d "a=user&user=web3&pass=secret3" "http://127.0.0.1:$P/co/" | grep -q 'نامعتبر' || { echo "::error::co web csrf"; exit 1; }
+curl -s -b $J "http://127.0.0.1:$P/co/export" | php -r '$j=json_decode(stream_get_contents(STDIN),true); exit(is_array($j)&&count($j["docs"])>=2?0:1);' || { echo "::error::co web export"; exit 1; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P/co/export")" = 200 ] && ! curl -s "http://127.0.0.1:$P/co/export" | grep -q '"docs"' || { echo "::error::co export without login"; exit 1; }
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("co_mode","");'
 echo "✓ company server (users, permissions, own-only, license)"
 chk ws-open-old "http://127.0.0.1:$P/v1/sync/open" 200 "\"ws\":$WSN" "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"name":""}'
