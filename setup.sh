@@ -66,6 +66,19 @@ fi
 { for l in 'gzip_vary on;' 'gzip_comp_level 5;' 'gzip_min_length 1024;' 'gzip_proxied any;' 'gzip_types application/json text/plain text/css application/javascript text/javascript image/svg+xml application/xml;' 'limit_req_status 429;'; do
     d=${l%% *}; grep -Eq "^[[:space:]]*$d[[:space:]]" /etc/nginx/nginx.conf || echo "$l"; done
   echo 'limit_req_zone $binary_remote_addr zone=tzapi:20m rate=25r/s;'; } > /etc/nginx/conf.d/tazmin-perf.conf
+# اتصال‌های همزمان: پیش‌فرض nginx (۷۶۸ برای هر هسته) در تست بار حدود ۲۰۰۰ کاربر همزمان را رد کرد
+NG=/etc/nginx/nginx.conf; NGB=$(md5sum $NG /etc/systemd/system/nginx.service.d/tz-nofile.conf 2>/dev/null | md5sum)
+if [ -f $NG ]; then
+  cp -n $NG $NG.tz-orig 2>/dev/null || true
+  sed -i -E 's/^([[:space:]]*)worker_connections[[:space:]]+[0-9]+;/\1worker_connections 16384;/' $NG
+  grep -Eq '^[[:space:]]*worker_rlimit_nofile' $NG || sed -i -E '0,/^[[:space:]]*events[[:space:]]*\{/s//worker_rlimit_nofile 65535;\n&/' $NG
+  grep -Eq '^[[:space:]]*multi_accept' $NG || sed -i -E 's/^([[:space:]]*)worker_connections 16384;/&\n\1multi_accept on;/' $NG
+  sed -i -E 's/^([[:space:]]*)keepalive_timeout[[:space:]]+[0-9]+;/\1keepalive_timeout 20;/' $NG
+  nginx -t >/dev/null 2>&1 || { cp $NG.tz-orig $NG; echo "⚠ تنظیم اتصال‌های nginx برگردانده شد"; }
+fi
+mkdir -p /etc/systemd/system/nginx.service.d && printf '[Service]\nLimitNOFILE=65535\n' > /etc/systemd/system/nginx.service.d/tz-nofile.conf
+printf 'net.core.somaxconn = 8192\nnet.ipv4.tcp_max_syn_backlog = 8192\nnet.core.netdev_max_backlog = 8192\nnet.ipv4.ip_local_port_range = 10240 65000\nnet.ipv4.tcp_fin_timeout = 20\n' > /etc/sysctl.d/90-tazmin.conf; sysctl -q -p /etc/sysctl.d/90-tazmin.conf 2>/dev/null || true
+[ "$NGB" = "$(md5sum $NG /etc/systemd/system/nginx.service.d/tz-nofile.conf 2>/dev/null | md5sum)" ] || { systemctl daemon-reload 2>/dev/null; nginx -t >/dev/null 2>&1 && systemctl restart nginx 2>/dev/null; } || true
 ok "تنظیم برای بار زیاد (RAM ${RAM}MB، PHP تا $MC همزمان)"
 
 say "۲/۸ دریافت و باز کردن کد سرور"
