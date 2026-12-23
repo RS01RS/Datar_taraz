@@ -68,7 +68,7 @@ chk admin      "http://127.0.0.1:$Q/"                   200 'ورود مدیر'
 # پنل بعد از ورود (نشست ساختگی؛ همان مسیری که با کوکی اجرا می‌شود)
 SK=$(php -r 'echo bin2hex(random_bytes(32));'); CS=$(php -r 'echo bin2hex(random_bytes(32));')
 php -r 'require "'"$A"'/bootstrap.php"; App::q("INSERT INTO admin_sess (sh, created, last, ip, stage, csrf) VALUES (?,?,?,?,2,?)", [App::hmac("adm|".$argv[1]), time(), time(), "127.0.0.1", $argv[2]]);' "$SK" "$CS"
-for pg in dash users orders coupons sms tickets ops appcfg appmenu news errors ai psp site guard admdev audit plans mail mailcamp wipes; do
+for pg in dash users orders coupons sms tickets ops appcfg appmenu news errors ai psp site guard admdev audit plans mail mailcamp wipes hosts company; do
   chk "admin:$pg" "http://127.0.0.1:$Q/?p=$pg" 200 '</html>' -H "Cookie: __Host-tzadm=$SK"
 done
 # پلن‌ها و امکانات: پلن «پرو» همگام‌سازی بگیرد و نامش عوض شود؛ برنامه باید همین را ببیند
@@ -169,6 +169,24 @@ chk ws-col1 "http://127.0.0.1:$P/v1/sync/col?ws=$WSN&col=invoices&after=acct" 20
 grep -q 'acct2inv' /tmp/body && { echo "::error::col: account 2 data in account 1"; exit 1; } || true
 chk ws-colbad "http://127.0.0.1:$P/v1/sync/col?ws=$WSN&col=in-v" 400 'bad' "${H[@]}" -H "Authorization: Bearer $TOK"
 echo "✓ full collection read"
+# سرور اختصاصی شرکت (حالت سازمانی، پروتکل سرور شبکه)
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P/lan/ping")" = 404 ] || { echo "::error::company mode must be off by default"; exit 1; }
+php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/company.php"; setting_set("co_mode","1"); setting_set("co_name","شرکت تست");
+  $e=co_user_save(["user"=>"boss","name"=>"مدیر","pass"=>"secret1","admin"=>1]); $e.=co_user_save(["user"=>"cash","name"=>"صندوق","pass"=>"secret2","own"=>1,"p"=>["invoices"=>["v","a"]]]); exit($e===""?0:1);' || { echo "::error::co users"; exit 1; }
+curl -s "http://127.0.0.1:$P/lan/ping" | grep -q 'tazmin-lan' || { echo "::error::co ping"; exit 1; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary $'boss\nwrong' "http://127.0.0.1:$P/lan/login")" = 403 ] || { echo "::error::co bad pass"; exit 1; }
+BT=$(curl -s -X POST --data-binary $'boss\nsecret1' "http://127.0.0.1:$P/lan/login" | cut -f2); CT=$(curl -s -X POST --data-binary $'Cash\nsecret2' "http://127.0.0.1:$P/lan/login" | cut -f2)
+[ ${#BT} = 40 ] && [ ${#CT} = 40 ] || { echo "::error::co login"; exit 1; }
+curl -s -X POST -H "Authorization: Bearer $BT" --data-binary $'invoices\tci1\t{"id":"ci1","type":"sale","number":"1"}\nparties\tcp1\t{"id":"cp1","name":"x"}' "http://127.0.0.1:$P/lan/push" | head -1 | grep -q $'\t2$' || { echo "::error::co admin push"; exit 1; }
+R=$(curl -s -X POST -H "Authorization: Bearer $CT" --data-binary $'invoices\tci2\t{"id":"ci2","type":"sale"}\ninvoices\tci1\t{"id":"ci1","type":"sale","number":"9"}\nparties\tcp1\t-' "http://127.0.0.1:$P/lan/push")
+echo "$R" | head -1 | grep -q $'\t1$' && [ "$(echo "$R" | grep -c '^rej')" = 2 ] || { echo "::error::co perms ($R)"; exit 1; }
+curl -s -H "Authorization: Bearer $CT" "http://127.0.0.1:$P/lan/pull?since=0" > /tmp/copull; grep -q 'ci2' /tmp/copull && ! grep -q $'\tci1\t' /tmp/copull && grep -q 'cp1' /tmp/copull || { echo "::error::co own-only pull"; exit 1; }
+curl -s -H "Authorization: Bearer $BT" "http://127.0.0.1:$P/lan/pull?since=0" | grep -c $'\tinvoices\t' | grep -qx 2 || { echo "::error::co admin pull"; exit 1; }
+curl -s -X POST -H "Authorization: Bearer $BT" --data-binary 'abc.def-ghi' "http://127.0.0.1:$P/lan/lic" | grep -qx ok && curl -s -H "Authorization: Bearer $CT" "http://127.0.0.1:$P/lan/lic" | grep -qx 'abc.def-ghi' || { echo "::error::co lic"; exit 1; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $CT" --data-binary 'x' "http://127.0.0.1:$P/lan/lic")" = 403 ] || { echo "::error::co lic by member"; exit 1; }
+curl -s -X POST -H "Authorization: Bearer $CT" "http://127.0.0.1:$P/lan/logout" >/dev/null; [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CT" "http://127.0.0.1:$P/lan/me")" = 401 ] || { echo "::error::co logout"; exit 1; }
+php -r 'require "'"$A"'/bootstrap.php"; setting_set("co_mode","");'
+echo "✓ company server (users, permissions, own-only, license)"
 chk ws-open-old "http://127.0.0.1:$P/v1/sync/open" 200 "\"ws\":$WSN" "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"name":""}'
 # خواندن هوشمند فاکتور: بدون کلید ← 503 (برنامه خودکار روش قبلی را می‌رود)
 chk ocr-novis "http://127.0.0.1:$P/v1/ocr/invoice" 503 'novis' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"img":"AAAA"}'
