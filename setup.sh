@@ -65,7 +65,7 @@ fi
 # فشرده‌سازی پاسخ‌ها (همگام‌سازی سریع‌تر روی اینترنت کند) و محدودیت درخواست هر IP
 { for l in 'gzip_vary on;' 'gzip_comp_level 5;' 'gzip_min_length 1024;' 'gzip_proxied any;' 'gzip_types application/json text/plain text/css application/javascript text/javascript image/svg+xml application/xml;' 'limit_req_status 429;'; do
     d=${l%% *}; grep -Eq "^[[:space:]]*$d[[:space:]]" /etc/nginx/nginx.conf || echo "$l"; done
-  echo 'limit_req_zone $binary_remote_addr zone=tzapi:20m rate=25r/s;'; } > /etc/nginx/conf.d/tazmin-perf.conf
+  echo 'limit_req_zone $binary_remote_addr zone=tzapi:20m rate=100r/s;'; } > /etc/nginx/conf.d/tazmin-perf.conf
 # اتصال‌های همزمان: پیش‌فرض nginx (۷۶۸ برای هر هسته) در تست بار حدود ۲۰۰۰ کاربر همزمان را رد کرد
 NG=/etc/nginx/nginx.conf; ngsum(){ (cat $NG /etc/systemd/system/nginx.service.d/tz-nofile.conf 2>/dev/null; true) | md5sum; }; NGB=$(ngsum)
 if [ -f $NG ]; then
@@ -178,7 +178,7 @@ cat > /etc/nginx/snippets/tazmin-body.conf <<NG
     location / { try_files \$uri /index.php\$is_args\$args; }
     location ~ \.php\$ {
         include snippets/fastcgi-php.conf;
-        limit_req zone=tzapi burst=80 nodelay;
+        limit_req zone=tzapi burst=300 nodelay;
         fastcgi_pass unix:$SOCK;
         fastcgi_param HTTP_AUTHORIZATION \$http_authorization;
         fastcgi_read_timeout 120;
