@@ -206,6 +206,19 @@ HBT=$(curl -s "http://127.0.0.1:$P/v1/app/hosts" "${H[@]}" | php -r '$j=json_dec
 php -r '[$b,$s]=explode(".",$argv[1]); $d=fn($x)=>base64_decode(strtr($x,"-_","+/")); $k=openssl_pkey_get_public(file_get_contents($argv[2])); $j=json_decode($d($b),true);
  if (openssl_verify($b,$d($s),$k,OPENSSL_ALGO_SHA256)!==1 || ($j["k"]??"")!=="hosts" || empty($j["d"])) { echo "::error::hosts signature\n"; exit(1); }' "$HBT" "$(dirname "$0")/license_public.pem" || exit 1
 php -r 'require "'"$A"'/bootstrap.php"; require_once "'"$A"'/lib/move.php"; $ob=(string)(App::one("SELECT v FROM app_settings WHERE k=?",["bot_base"])["v"]??""); $e=move_book("newdomain.ir"); $h=hb_get(); if ($e!=="" || $h["d"][0]!=="newdomain.ir" || !in_array("tazmintaraz.ir",$h["d"],true)) { echo "::error::move book\n"; exit(1); } $r=move_rehook("https://api.newdomain.ir"); if ((App::one("SELECT v FROM app_settings WHERE k=?",["bot_base"])["v"]??"")!=="https://api.newdomain.ir") { echo "::error::move rehook\n"; exit(1); } setting_set("hosts_book",""); setting_set("bot_base",$ob); echo "✓ signed hosts book + move\n";' || exit 1
+# تست بار: ورود امضاشدهٔ کاربر ساختگی، همگام‌سازی، توقف و پاک‌سازی
+lts(){ TS=$(date +%s); printf '%s' "$(printf '%s|%s' "$1" "$TS" | openssl dgst -sha256 -hmac "$DK" -r | cut -d' ' -f1) $TS"; }
+read LS LT <<<"$(lts 'lt|7|10')"
+LTOK=$(curl -s -X POST "http://127.0.0.1:$P/v1/lt/login" "${H[@]}" -H 'Content-Type: application/json' -d "{\"n\":7,\"min\":10,\"ts\":$LT,\"sig\":\"$LS\"}" | php -r '$j=json_decode(stream_get_contents(STDIN),true); echo $j["token"]??"";')
+[ -n "$LTOK" ] || { echo "::error::lt login"; exit 1; }
+read BS BT <<<"$(lts 'lt|7|10')"; [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$P/v1/lt/login" "${H[@]}" -H 'Content-Type: application/json' -d "{\"n\":7,\"min\":10,\"ts\":$BT,\"sig\":\"00$BS\"}")" = 403 ] || { echo "::error::lt bad sig accepted"; exit 1; }
+LOR=$(curl -s -X POST "http://127.0.0.1:$P/v1/sync/open" "${H[@]}" -H "Authorization: Bearer $LTOK" -d '{}'); LWS=$(printf '%s' "$LOR" | php -r '$j=json_decode(stream_get_contents(STDIN),true); echo (int)($j["own"]["ws"]??0);')
+[ "$LWS" -gt 0 ] || { echo "$LOR" | head -c 300; echo "::error::lt sync open"; exit 1; }
+curl -s -X POST "http://127.0.0.1:$P/v1/sync/push" "${H[@]}" -H "Authorization: Bearer $LTOK" -d "{\"ws\":$LWS,\"ch\":[{\"c\":\"invoices\",\"i\":\"lt1\",\"d\":{\"id\":\"lt1\",\"total\":5}}]}" | grep -q '"n":1' || { echo "::error::lt push"; exit 1; }
+curl -s "http://127.0.0.1:$P/v1/sync/pull?ws=$LWS&since=0" "${H[@]}" -H "Authorization: Bearer $LTOK" | grep -q 'lt1' || { echo "::error::lt pull"; exit 1; }
+read SS ST2 <<<"$(lts 'lts')"; curl -s -X POST "http://127.0.0.1:$P/v1/lt/stop" "${H[@]}" -H 'Content-Type: application/json' -d "{\"ts\":$ST2,\"sig\":\"$SS\"}" | grep -q '"users":1' || { echo "::error::lt stop/cleanup"; exit 1; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P/v1/sync/pull?ws=$LWS&since=0" "${H[@]}" -H "Authorization: Bearer $LTOK")" != 200 ] || { echo "::error::lt user still works after stop"; exit 1; }
+php -r 'require "'"$A"'/bootstrap.php"; if (App::one("SELECT id FROM users WHERE phone LIKE \"lt%\"")) { echo "::error::lt users left\n"; exit(1); } echo "✓ load test mode (signed login, sync, stop + cleanup)\n";' || exit 1
 # پشتیبان رمزشده در بله + بازیابی کامل (با بلهٔ ساختگی)
 MB=$(dirname "$0")/mock/bale.php; rm -rf "$(php -r 'echo sys_get_temp_dir();')/mockbale"
 php -S 127.0.0.1:8099 "$MB" >/dev/null 2>&1 & RM=$!; sleep 1; export TZ_BALE_API=http://127.0.0.1:8099

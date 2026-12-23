@@ -1,0 +1,103 @@
+# تست بار سرور با کاربرهای ساختگی (پیامک نمی‌فرستد؛ بعد از پایان همهٔ اطلاعات آزمایشی پاک می‌شود)
+# مدیر می‌تواند از پنل ← دامنه‌ها و جابه‌جایی سرور ← «توقف و بستن تست» فوراً قطعش کند.
+name: Load test
+on:
+  workflow_dispatch:
+    inputs:
+      users:
+        description: 'بیشترین کاربر همزمان ساختگی'
+        default: '3000'
+      base:
+        description: 'نشانی API (خالی = اولین مقصد ارسال)'
+        default: ''
+permissions:
+  contents: read
+concurrency: { group: loadtest, cancel-in-progress: false }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+      per: ${{ steps.p.outputs.per }}
+      base: ${{ steps.p.outputs.base }}
+    steps:
+      - id: p
+        run: |
+          U=$(( ${{ github.event.inputs.users }} + 0 )); [ $U -ge 10 ] && [ $U -le 6000 ] || U=3000
+          S=$(( (U + 166) / 167 )); [ $S -gt 18 ] && S=18; [ $S -lt 1 ] && S=1
+          B="${{ github.event.inputs.base }}"; [ -n "$B" ] || B=$(echo "${{ vars.TZ_DEPLOY_BASES || 'https://api.tazmintaraz.ir' }}" | awk '{print $1}')
+          echo "shards=$(python3 -c "import json;print(json.dumps(list(range($S))))")" >> $GITHUB_OUTPUT
+          echo "per=$(( (U + S - 1) / S ))" >> $GITHUB_OUTPUT; echo "base=$B" >> $GITHUB_OUTPUT
+  probe:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env: { BASE: '${{ needs.plan.outputs.base }}', DEPLOY_KEY: '${{ secrets.DEPLOY_KEY }}' }
+    steps:
+      - run: |
+          : > stat.jsonl; T0=$(date +%s)
+          while [ $(( $(date +%s) - T0 )) -lt 1680 ]; do
+            TS=$(date +%s); SIG=$(printf 'ltst|%s' "$TS" | openssl dgst -sha256 -hmac "$DEPLOY_KEY" -r | cut -d' ' -f1)
+            R=$(curl -s --max-time 10 -X POST -H 'Content-Type: application/json' -H 'X-TT-Client: web/L2' -d "{\"ts\":$TS,\"sig\":\"$SIG\"}" "$BASE/v1/lt/stat" || true)
+            echo "{\"m\":$(( ($(date +%s) - T0) / 60 )),\"s\":${R:-null}}" >> stat.jsonl; sleep 20
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: stat, path: stat.jsonl }
+  load:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { shard: '${{ fromJSON(needs.plan.outputs.shards) }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+      - name: Run
+        env: { BASE: '${{ needs.plan.outputs.base }}', DEPLOY_KEY: '${{ secrets.DEPLOY_KEY }}', SHARD: '${{ matrix.shard }}', PER: '${{ needs.plan.outputs.per }}', MIN: '45' }
+        run: k6 run --quiet --no-color .github/loadtest/lt.js 2>&1 | sed -E 's#https?://[^ "]+#<host>#g' | tail -5 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shard-${{ matrix.shard }}', path: 'shard-*.json', if-no-files-found: ignore }
+  report:
+    needs: [plan, load, probe]
+    if: always()
+    runs-on: ubuntu-latest
+    env: { BASE: '${{ needs.plan.outputs.base }}', DEPLOY_KEY: '${{ secrets.DEPLOY_KEY }}' }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: art, merge-multiple: true }
+      - name: Combine
+        run: |
+          python3 - <<'PY' > sum.json
+          import json,glob
+          S=[json.load(open(f)) for f in glob.glob('art/shard-*.json')]
+          st=[json.loads(l) for l in open('art/stat.jsonl')] if glob.glob('art/stat.jsonl') else []
+          k=len(S); o={'shards':k,'vus_max':sum((x.get('vus_max') or 0) for x in S),'reqs':int(sum((x.get('reqs') or 0) for x in S)),
+            'rps':round(sum((x.get('rps') or 0) for x in S),1),'p50':round(max([x.get('p50') or 0 for x in S] or [0])),'p95':round(max([x.get('p95') or 0 for x in S] or [0])),
+            'fail':round(100*max([x.get('err') or 0 for x in S] or [0]),2),'ratelimited':int(sum(x.get('rl') or 0 for x in S)),'aborted':any(x.get('aborted') for x in S),'stages':[]}
+          per=S[0]['per'] if S else 0
+          for i in range(6):
+            a=[x['stages'][i] for x in S if len(x.get('stages',[]))>i]
+            p95=[y['p95'] for y in a if y.get('p95')]; er=[y['err'] for y in a if y.get('err') is not None]
+            o['stages'].append({'users':round(per*k*(a[0]['f'] if a else 0)),'p95':round(max(p95)) if p95 else None,'fail':round(100*max(er),2) if er else None})
+          L=[x['s'] for x in st if isinstance(x.get('s'),dict)]
+          if L: o['server']={'cores':L[-1].get('cores'),'mem_mb':L[-1].get('mem_mb'),'load_max':max(x.get('l1',0) for x in L),'avail_min_mb':min(x.get('avail_mb',0) for x in L)}
+          o['timeline']=[[x['m'],x['s'].get('l1'),x['s'].get('avail_mb'),x['s'].get('users')] for x in st if isinstance(x.get('s'),dict)]
+          print(json.dumps(o,ensure_ascii=False))
+          PY
+          python3 -c "import json;o=json.load(open('sum.json'));print(json.dumps({k:v for k,v in o.items() if k!='timeline'},ensure_ascii=False,indent=1))"
+          { echo '```'; python3 -c "import json;o=json.load(open('sum.json'));print(json.dumps(o,ensure_ascii=False,indent=1))"; echo '```'; } >> $GITHUB_STEP_SUMMARY
+      - name: Report to server and clean up
+        run: |
+          python3 - <<'PY' > rep.json
+          import json,hashlib,hmac,os,time
+          s=open('sum.json').read().strip(); ts=int(time.time()); h=hashlib.sha256(s.encode()).hexdigest()
+          sig=hmac.new(os.environ['DEPLOY_KEY'].encode(),('ltr|%s|%d'%(h,ts)).encode(),hashlib.sha256).hexdigest()
+          print(json.dumps({'sum':s,'ts':ts,'sig':sig}))
+          PY
+          curl -s -o /dev/null -w 'report %{http_code}\n' -X POST -H 'Content-Type: application/json' -H 'X-TT-Client: web/L2' --data-binary @rep.json "$BASE/v1/lt/report" || true
+          TS=$(date +%s); SIG=$(printf 'lts|%s' "$TS" | openssl dgst -sha256 -hmac "$DEPLOY_KEY" -r | cut -d' ' -f1)
+          curl -s --max-time 120 -X POST -H 'Content-Type: application/json' -H 'X-TT-Client: web/L2' -d "{\"ts\":$TS,\"sig\":\"$SIG\"}" "$BASE/v1/lt/stop" | head -c 200; echo
+      - uses: actions/upload-artifact@v4
+        with: { name: summary, path: sum.json }
