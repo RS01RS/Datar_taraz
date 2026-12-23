@@ -197,6 +197,11 @@ curl -s -b $J -X POST -d "a=user&csrf=$CSRF&user=web2&name=x&pass=secret3&active
 curl -s -b $J -X POST -d "a=user&user=web3&pass=secret3" "http://127.0.0.1:$P/co/" | grep -q 'نامعتبر' || { echo "::error::co web csrf"; exit 1; }
 curl -s -b $J "http://127.0.0.1:$P/co/export" | php -r '$j=json_decode(stream_get_contents(STDIN),true); exit(is_array($j)&&count($j["docs"])>=2?0:1);' || { echo "::error::co web export"; exit 1; }
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P/co/export")" = 200 ] && ! curl -s "http://127.0.0.1:$P/co/export" | grep -q '"docs"' || { echo "::error::co export without login"; exit 1; }
+# صندوق سبک: فاکتورهای دیگران نمی‌آید، اطلاعات پایه می‌آید
+WT=$(curl -s -X POST --data-binary $'web2\nsecret3' "http://127.0.0.1:$P/lan/login" | cut -f2)
+curl -s -H "Authorization: Bearer $WT" "http://127.0.0.1:$P/lan/pull?since=0&lite=1" > /tmp/colite; grep -q $'\tcp1\t' /tmp/colite && ! grep -q $'\tinvoices\t' /tmp/colite || { echo "::error::co lite pull"; exit 1; }
+curl -s -H "Authorization: Bearer $WT" "http://127.0.0.1:$P/lan/pull?since=0" | grep -q $'\tinvoices\t' || { echo "::error::co full pull"; exit 1; }
+chk ws-lite "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0&lite=1" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("co_mode","");'
 echo "✓ company server (users, permissions, own-only, license)"
 chk ws-open-old "http://127.0.0.1:$P/v1/sync/open" 200 "\"ws\":$WSN" "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"name":""}'
