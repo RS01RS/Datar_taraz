@@ -224,6 +224,13 @@ SREQ POST /v1/shop/order "$ORD" | grep -q '"dup":true' || { echo "::error::shop 
 curl -s "${H[@]}" -H "Authorization: Bearer $TOK" "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" > /tmp/shpull
 php -r '$j=json_decode(file_get_contents("/tmp/shpull"),true); $inv=null;$pt=null; foreach($j["ch"] as $c){ if($c["c"]==="invoices"&&str_starts_with($c["i"],"wc")) $inv=$c["d"]; if($c["c"]==="parties"&&str_starts_with($c["i"],"wcc")) $pt=$c["d"]; }
   exit($inv && $pt && $inv["partyId"]===$pt["id"] && $inv["items"][0]["refId"]==="sp1" && $inv["items"][1]["kind"]==="s" && $inv["payments"][0]["amount"]===2700 && $inv["shipping"]===300 ? 0 : 1);' || { echo "::error::shop invoice content"; exit 1; }
+RF='{"id":"501","refund":{"rid":"77","amount":1200,"reason":"معیوب","items":[{"sku":"SKU1","name":"شیر","qty":1,"price":1000}],"at":'"$(date +%s)"'}}'
+SREQ POST /v1/shop/refund "$RF" | grep -q '"ok":true,"no"' || { echo "::error::shop refund"; SREQ POST /v1/shop/refund "$RF"; exit 1; }
+SREQ POST /v1/shop/refund "$RF" | grep -q '"dup":true' || { echo "::error::shop refund dup"; exit 1; }
+curl -s "${H[@]}" -H "Authorization: Bearer $TOK" "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" > /tmp/shpull2
+php -r '$j=json_decode(file_get_contents("/tmp/shpull2"),true); $r=null;$m=null; foreach($j["ch"] as $c){ if($c["c"]==="returns"&&$c["i"]==="wcr'"$SID"'-77") $r=$c["d"]; if($c["c"]==="moves"&&str_starts_with($c["i"],"wcm")) $m=$c["d"]; }
+  exit($r && $m && $r["t"]==="sale" && count($r["items"])===2 && $r["items"][0]["pid"]==="sp1" && $r["items"][0]["row"]===0 && $r["items"][1]["price"]===200 && $r["refund"]===1200 && $m["qty"]==1 && $m["retId"]===$r["id"] ? 0 : 1);' || { echo "::error::shop refund content"; exit 1; }
+echo "✓ shop partial refund → return + stock move"
 SREQ POST /v1/shop/status '{"id":"501","status":"cancelled"}' | grep -q '"void":true' || { echo "::error::shop cancel"; exit 1; }
 TS=$(date +%s); [ "$(curl -s -o /dev/null -w '%{http_code}' -H "X-DT-Site: $SID" -H "X-DT-Ts: $TS" -H "X-DT-Sig: $(SG "$TS" GET /v1/shop/catalog "" wrongsecret)" "http://127.0.0.1:$P/v1/shop/catalog")" = 401 ] || { echo "::error::shop bad sig"; exit 1; }
 chk shop-sites "http://127.0.0.1:$P/v1/shop/sites?ws=$WSN" 200 '"status":"on"' "${H[@]}" -H "Authorization: Bearer $TOK"
