@@ -50,7 +50,7 @@ jobs:
             [ -n "$DEPLOY_KEY" ] || { echo "DEPLOY_KEY not set — skipping direct push"; return 0; }
             SHA=$(sha256sum "$3" | cut -d' ' -f1); TS=$(date +%s)
             SIG=$(printf '%s' "$1|$2|$SHA|$TS" | openssl dgst -sha256 -hmac "$DEPLOY_KEY" -r | cut -d' ' -f1)
-            for B in ${{ vars.TZ_DEPLOY_BASES || 'https://api.tazmintaraz.ir https://api.tazminhesabdari.ir' }}; do
+            for B in ${{ vars.TZ_DEPLOY_BASES || 'https://api.daftartaraz.ir https://api.tazmintaraz.ir' }}; do
               if curl -fsS --retry 2 --connect-timeout 20 --max-time 600 -X PUT --data-binary @"$3" \
                 -H "Content-Type: application/octet-stream" -H "X-TT-Client: deploy/L2" -H "X-Kind: $1" -H "X-Tag: $2" \
                 -H "X-Sha256: $SHA" -H "X-Ts: $TS" -H "X-Sig: $SIG" "$B/v1/deploy"; then echo; echo "pushed $1 to $B"; return 0; fi

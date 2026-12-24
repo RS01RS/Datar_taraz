@@ -25,7 +25,7 @@ jobs:
         run: |
           U=$(( ${{ github.event.inputs.users }} + 0 )); [ $U -ge 10 ] && [ $U -le 6000 ] || U=3000
           S=$(( (U + 166) / 167 )); [ $S -gt 18 ] && S=18; [ $S -lt 1 ] && S=1
-          B="${{ github.event.inputs.base }}"; [ -n "$B" ] || B=$(echo "${{ vars.TZ_DEPLOY_BASES || 'https://api.tazmintaraz.ir' }}" | awk '{print $1}')
+          B="${{ github.event.inputs.base }}"; [ -n "$B" ] || B=$(echo "${{ vars.TZ_DEPLOY_BASES || 'https://api.daftartaraz.ir' }}" | awk '{print $1}')
           echo "shards=$(python3 -c "import json;print(json.dumps(list(range($S))))")" >> $GITHUB_OUTPUT
           echo "per=$(( (U + S - 1) / S ))" >> $GITHUB_OUTPUT; echo "base=$B" >> $GITHUB_OUTPUT
   probe:

@@ -147,7 +147,7 @@ jobs:
             local PD="$RUNNER_TEMP/parts-$1"; rm -rf "$PD"; mkdir -p "$PD"
             if [ "$(stat -c%s "$3")" -gt 8000000 ]; then split -b 8000000 -d -a 2 "$3" "$PD/p"; fi
             local N; N=$(ls "$PD" | wc -l)
-            for B in ${{ vars.TZ_DEPLOY_BASES || 'https://api.tazmintaraz.ir https://api.tazminhesabdari.ir' }}; do
+            for B in ${{ vars.TZ_DEPLOY_BASES || 'https://api.daftartaraz.ir https://api.tazmintaraz.ir' }}; do
               if [ "$N" = 0 ]; then
                 if put1 "$B" "$1" "$2" "$3"; then echo; echo "pushed $1"; return 0; fi
               else

@@ -21,7 +21,7 @@ jobs:
         run: |
           T=$(printf '%s' "$TOK" | tr -d ' \r\n')
           if [ -z "$T" ]; then # خودکار از سرور (همان متن عمومی /v1/app/hosts؛ امضا پایین بررسی می‌شود)
-            for B in https://api.daftartaraz.ir ${{ vars.TZ_DEPLOY_BASES || 'https://api.tazmintaraz.ir https://api.tazminhesabdari.ir' }}; do
+            for B in https://api.daftartaraz.ir ${{ vars.TZ_DEPLOY_BASES || 'https://api.tazmintaraz.ir' }}; do
               T=$(curl -fsS -m 25 -H 'X-TT-Client: web/L2' "$B/v1/app/hosts?t=$(date +%s)" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("t",""))' 2>/dev/null | tr -d ' \r\n') || T=""
               [ -n "$T" ] && break
             done
