@@ -323,16 +323,49 @@ cat > /usr/local/bin/tazmin-company <<'CO'
 # استفاده: sudo tazmin-company          ← روشن کردن + ساخت یا تغییر رمز مدیر
 #          sudo tazmin-company status   ← وضعیت
 #          sudo tazmin-company off      ← خاموش کردن (اطلاعات می‌ماند)
+#          sudo tazmin-company lan      ← باز کردن درگاه شبکهٔ داخلی ۸۷۸۷ برای گوشی‌ها (nolan ← بستن)
 set -e; [ "$(id -u)" = 0 ] || { echo "با sudo اجرا کن"; exit 1; }
 APP=/var/www/tazmin/tazmin_app; RUN() { sudo -u www-data php "$APP/company_cli.php" "$@"; }
+# درگاه شبکهٔ داخلی (۸۷۸۷): گوشی‌های اندروید داخل شرکت بدون دامنه و گواهی با «اتصال به سرور شبکه» وصل می‌شوند.
+# فقط نشانی‌های شبکهٔ داخلی اجازه دارند و فقط مسیرهای /lan/ باز است (پنل و بقیهٔ سایت از این درگاه در دسترس نیست).
+lan_on() {
+  local SOCK ROOT; SOCK=$(grep -m1 -o 'unix:[^;]*' /etc/nginx/snippets/tazmin-body.conf 2>/dev/null); ROOT=$(grep -m1 -oP '^\s*root \K[^;]+' /etc/nginx/snippets/tazmin-body.conf 2>/dev/null)
+  [ -n "$SOCK" ] && [ -n "$ROOT" ] || { echo "⚠ تنظیمات وب‌سرور پیدا نشد؛ درگاه ۸۷۸۷ ساخته نشد (اول sudo tazmin-update)"; return 0; }
+  cat > /etc/nginx/sites-available/tazmin-lan <<NG
+server {
+    listen 8787; listen [::]:8787;
+    server_name _;
+    root $ROOT;
+    allow 10.0.0.0/8; allow 172.16.0.0/12; allow 192.168.0.0/16; allow 127.0.0.1; allow fc00::/7; allow fe80::/10; allow ::1; deny all;
+    chunked_transfer_encoding off; gzip off; client_max_body_size 64m;
+    location /lan/ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $ROOT/index.php; fastcgi_param SCRIPT_NAME /index.php;
+        fastcgi_pass $SOCK; fastcgi_param HTTP_AUTHORIZATION \$http_authorization; fastcgi_read_timeout 120;
+    }
+    location / { return 404; }
+}
+NG
+  ln -sf /etc/nginx/sites-available/tazmin-lan /etc/nginx/sites-enabled/tazmin-lan
+  if nginx -t >/dev/null 2>&1; then systemctl reload nginx; else rm -f /etc/nginx/sites-enabled/tazmin-lan; echo "⚠ درگاه ۸۷۸۷ ساخته نشد (خطای تنظیم وب‌سرور)"; return 0; fi
+  for n in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do ufw allow from $n to any port 8787 proto tcp >/dev/null 2>&1 || true; done
+  echo "✓ درگاه شبکهٔ داخلی باز شد: در برنامهٔ گوشی ← اتصال به سرور شبکه ← آدرس: $(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^(10|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.' | head -1)"
+}
+lan_off() {
+  rm -f /etc/nginx/sites-enabled/tazmin-lan /etc/nginx/sites-available/tazmin-lan; nginx -t >/dev/null 2>&1 && systemctl reload nginx
+  for n in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do ufw delete allow from $n to any port 8787 proto tcp >/dev/null 2>&1 || true; done
+}
 case "${1:-}" in
-  status) RUN status; exit;;
-  off) RUN off; exit;;
+  status) RUN status; [ -e /etc/nginx/sites-enabled/tazmin-lan ] && echo "درگاه شبکهٔ داخلی ۸۷۸۷: باز" || echo "درگاه شبکهٔ داخلی ۸۷۸۷: بسته  (باز کردن: sudo tazmin-company lan)"; exit;;
+  off) RUN off; lan_off; exit;;
+  lan) lan_on; exit;;
+  nolan) lan_off; echo "✓ درگاه ۸۷۸۷ بسته شد"; exit;;
 esac
 read -rp "نام کاربری مدیر شرکت (انگلیسی، مثل admin): " U
 read -rsp "رمز (حداقل ۶ حرف): " P1; echo; read -rsp "تکرار رمز: " P2; echo
 [ "$P1" = "$P2" ] || { echo "✗ دو رمز یکی نیست"; exit 1; }
 printf '%s\n' "$P1" | RUN init "$U" >/dev/null && echo "✓ حالت سازمانی روشن شد. صفحهٔ مدیریت: https://<نشانی این سرور>/co/  ·  اتصال دستگاه‌ها: همکاران ← اتصال به سرور شبکه"
+lan_on
 CO
 chmod 755 /usr/local/bin/tazmin-company
 cat > /usr/local/bin/tazmin-update <<'UP'
