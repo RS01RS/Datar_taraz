@@ -745,11 +745,21 @@ UNIT
   echo; b "مدل بالا نیامد؛ گزارش: journalctl -u $SV -n 30"; return 1; }
 getbin(){ [ -x "$D/bin/llama-server" ] && return 0
   echo "… دریافت llama.cpp از گیت‌هاب"
-  local J U T; J=$(curl -fsSL --max-time 40 https://api.github.com/repos/ggml-org/llama.cpp/releases/latest) || { b "گیت‌هاب در دسترس نبود"; return 1; }
-  U=$(printf '%s' "$J" | grep -o '"browser_download_url": *"[^"]*bin-ubuntu-x64\.\(zip\|tar\.gz\)"' | head -1 | sed 's/.*"\(https[^"]*\)"$/\1/')
-  [ -n "$U" ] || { b "فایل لینوکس llama.cpp پیدا نشد"; return 1; }
-  T=$(mktemp -d); curl -fL --retry 3 --max-time 900 -o "$T/p" "$U" || { b "دانلود llama.cpp نشد"; rm -rf "$T"; return 1; }
-  mkdir -p "$T/x"; case "$U" in *.zip) unzip -q "$T/p" -d "$T/x";; *) tar -xzf "$T/p" -C "$T/x";; esac
+  local U="" T B J E
+  # فایل آماده (برای وقتی گیت‌هاب بسته است): TZ_AI_BIN=/root/llama-…-bin-ubuntu-x64.tar.gz
+  if [ -n "${TZ_AI_BIN:-}" ] && [ -f "$TZ_AI_BIN" ]; then T=$(mktemp -d); cp "$TZ_AI_BIN" "$T/p"; U="$TZ_AI_BIN"; else
+    # ۱) نسخهٔ «آخرین» حالا فقط nightly-tag.txt دارد که شمارهٔ ساخت (bNNNN) را می‌گوید؛ فایل‌ها در همان ساخت‌اند
+    B=$(curl -fsSL --max-time 40 https://github.com/ggml-org/llama.cpp/releases/latest/download/nightly-tag.txt 2>/dev/null | tr -dc 'a-zA-Z0-9._-' | head -c 40)
+    T=$(mktemp -d)
+    if [ -n "$B" ]; then for E in tar.gz zip; do
+      curl -fL --retry 3 --max-time 900 -o "$T/p" "https://github.com/ggml-org/llama.cpp/releases/download/$B/llama-$B-bin-ubuntu-x64.$E" 2>/dev/null && { U="x.$E"; break; }; done; fi
+    # ۲) جست‌وجو در چند نسخهٔ آخر
+    if [ -z "$U" ]; then J=$(curl -fsSL --max-time 40 "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=15" 2>/dev/null || true)
+      E=$(printf '%s' "$J" | grep -o '"browser_download_url": *"[^"]*bin-ubuntu-x64\.\(zip\|tar\.gz\)"' | head -1 | sed 's/.*"\(https[^"]*\)"$/\1/')
+      [ -n "$E" ] && curl -fL --retry 3 --max-time 900 -o "$T/p" "$E" && U="$E"; fi
+    [ -n "$U" ] || { rm -rf "$T"; b "فایل لینوکس llama.cpp از گیت‌هاب گرفته نشد. فایل llama-…-bin-ubuntu-x64.tar.gz را جای دیگر بگیر و بزن: TZ_AI_BIN=/root/فایل sudo -E tazmin-ai install"; return 1; }
+  fi
+  mkdir -p "$T/x"; case "$U" in *.zip) unzip -q "$T/p" -d "$T/x";; *) tar -xzf "$T/p" -C "$T/x" 2>/dev/null || unzip -q "$T/p" -d "$T/x";; esac
   local S; S=$(find "$T/x" -type f -name llama-server | head -1); [ -n "$S" ] || { b "llama-server داخل بسته نبود"; rm -rf "$T"; return 1; }
   mkdir -p "$D/bin"; cp -a "$(dirname "$S")/." "$D/bin/"; chmod 755 "$D/bin/llama-server"; rm -rf "$T"
   "$D/bin/llama-server" --version >/dev/null 2>&1 || LD_LIBRARY_PATH=$D/bin "$D/bin/llama-server" --version >/dev/null 2>&1 || { b "llama-server روی این سرور اجرا نشد"; return 1; }
