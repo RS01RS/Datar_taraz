@@ -749,6 +749,7 @@ test) need; TO="${2:-}"; [[ "$TO" =~ ^[^@\ ]+@[^@\ ]+\.[a-z]{2,}$ ]] || { echo "
   echo "ایمیل را (پوشهٔ اسپم را هم) نگاه کن. اگر status=sent نبود، خروجی بالا را برای پشتیبانی بفرست."; exit 0;;
 esac
 # ================= راه‌اندازی =================
+OLDMD=${MD:-}; AD=${AD:-}
 DEF=${MD:-$(sed 's/^api\.//' "$APP/tazmin_app/.domain" 2>/dev/null)}; DEF=${DEF:-tazmintaraz.ir}
 read -rp "دامنهٔ ایمیل [$DEF]: " X; MD=${X:-$DEF}; MD=$(echo "$MD" | tr 'A-Z' 'a-z' | sed 's#^https\?://##; s#/.*##; s/^www\.//')
 [[ "$MD" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || { b "دامنه درست نیست"; exit 1; }
@@ -762,9 +763,18 @@ echo "postfix postfix/mailname string mail.$MD" | debconf-set-selections
 echo "postfix postfix/main_mailer_type string 'Internet Site'" | debconf-set-selections
 apt-get install -y -qq postfix opendkim opendkim-tools dovecot-core dovecot-imapd dovecot-pop3d dovecot-lmtpd mailutils dnsutils ssl-cert >/dev/null 2>&1 || { b "نصب بسته‌ها انجام نشد (apt)"; exit 1; }
 g "Postfix، Dovecot و OpenDKIM نصب شد"
-echo "MD=$MD" > "$CF"
+# دامنهٔ ایمیل عوض شد؟ دامنهٔ قبلی نام دیگر همین صندوق‌ها می‌شود (ایمیل به info@قبلی هم می‌رسد)
+if [ -n "$OLDMD" ] && [ "$OLDMD" != "$MD" ]; then AD=$(echo "$AD $OLDMD" | tr ' ' '\n' | grep -v "^$MD$" | grep . | sort -u | tr '\n' ' ' | sed 's/ $//'); fi
+AD=$(echo "$AD" | tr ' ' '\n' | grep -v "^$MD$" | grep . | sort -u | tr '\n' ' ' | sed 's/ $//')
+printf 'MD=%s\nAD="%s"\n' "$MD" "$AD" > "$CF"
 id vmail >/dev/null 2>&1 || { groupadd -g 5000 vmail 2>/dev/null || groupadd vmail; useradd -u 5000 -g vmail -s /usr/sbin/nologin -d /var/vmail -m vmail 2>/dev/null || useradd -g vmail -s /usr/sbin/nologin -d /var/vmail -m vmail; }
-VU=$(id -u vmail); VG=$(id -g vmail); mkdir -p /var/vmail; chown -R vmail:vmail /var/vmail; chmod 750 /var/vmail
+VU=$(id -u vmail); VG=$(id -g vmail); mkdir -p /var/vmail
+# صندوق‌ها و رمزهای دامنه‌های قبلی به دامنهٔ تازه منتقل می‌شوند (ایمیل‌ها و رمزها همان می‌مانند)
+for od in $AD; do
+  if [ -d "/var/vmail/$od" ]; then mkdir -p "/var/vmail/$MD"; cp -a "/var/vmail/$od/." "/var/vmail/$MD/" && mv "/var/vmail/$od" "/var/vmail/.old-$od-$(date +%Y%m%d%H%M)" && g "ایمیل‌های $od به $MD منتقل شد (نسخهٔ قبلی: /var/vmail/.old-$od-…)"; fi
+  if [ -f "$USERS" ]; then for u in info support; do if grep -q "^$u@$od:" "$USERS" && ! grep -q "^$u@$MD:" "$USERS"; then sed -i "s/^$u@$od:/$u@$MD:/" "$USERS"; g "رمز صندوق $u همان قبلی ماند ($u@$MD)"; fi; done; fi
+done
+chown -R vmail:vmail /var/vmail; chmod 750 /var/vmail
 # ---- رمز صندوق‌ها ----
 for u in info support; do grep -q "^$u@$MD:" "$USERS" 2>/dev/null && g "صندوق $u@$MD از قبل هست (برای عوض کردن رمز: sudo tazmin-mail pass $u)" || setpass $u; done
 # ---- Dovecot ----
@@ -810,13 +820,14 @@ DC
 # ---- Postfix ----
 printf 'info@%s OK\nsupport@%s OK\n' "$MD" "$MD" > /etc/postfix/tz_vmailbox
 printf 'no-reply@%s devnull@localhost\npostmaster@%s info@%s\nabuse@%s info@%s\nsupport@%s support@%s, ticket@tickets.tazmin\n' "$MD" "$MD" "$MD" "$MD" "$MD" "$MD" "$MD" > /etc/postfix/tz_valias
+for od in $AD; do printf '@%s @%s\n' "$od" "$MD" >> /etc/postfix/tz_valias; done
 printf 'tickets.tazmin tzticket:\n' > /etc/postfix/tz_transport
 printf 'info@%s info@%s\nsupport@%s support@%s\n' "$MD" "$MD" "$MD" "$MD" > /etc/postfix/tz_senders
 grep -q '^devnull:' /etc/aliases || echo 'devnull: /dev/null' >> /etc/aliases
 for f in tz_vmailbox tz_valias tz_transport tz_senders; do postmap /etc/postfix/$f; done; newaliases
 echo "mail.$MD" > /etc/mailname
 postconf -e "myhostname = mail.$MD" "mydomain = $MD" "myorigin = $MD" "inet_interfaces = all" "inet_protocols = ipv4" "mydestination = localhost" \
-  "virtual_mailbox_domains = $MD" "virtual_mailbox_maps = hash:/etc/postfix/tz_vmailbox" "virtual_alias_maps = hash:/etc/postfix/tz_valias" \
+  "virtual_mailbox_domains = $MD" "virtual_alias_domains = $AD" "virtual_mailbox_maps = hash:/etc/postfix/tz_vmailbox" "virtual_alias_maps = hash:/etc/postfix/tz_valias" \
   "virtual_transport = lmtp:unix:private/dovecot-lmtp" "transport_maps = hash:/etc/postfix/tz_transport" "tzticket_destination_recipient_limit = 1" \
   "smtpd_tls_security_level = may" "smtp_tls_security_level = may" "smtpd_tls_mandatory_protocols = !SSLv2,!SSLv3,!TLSv1,!TLSv1.1" "smtpd_tls_protocols = !SSLv2,!SSLv3,!TLSv1,!TLSv1.1" \
   "smtpd_sasl_type = dovecot" "smtpd_sasl_path = private/auth" "smtpd_sasl_auth_enable = no" "smtpd_sender_login_maps = hash:/etc/postfix/tz_senders" \
