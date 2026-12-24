@@ -687,7 +687,7 @@ set -uo pipefail
 [ "$(id -u)" = 0 ] || { echo "با sudo اجرا کن: sudo tazmin-mail"; exit 1; }
 APP=/var/www/tazmin; CF=/etc/tazmin-mail.conf; SEL=tazmin; USERS=/etc/dovecot/tazmin-users
 g(){ echo -e "\e[32m✓\e[0m $*"; }; w(){ echo -e "\e[33m⚠\e[0m $*"; }; b(){ echo -e "\e[31m✗\e[0m $*"; }
-IP=$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+IP=$(cat /root/.tz-public-ip 2>/dev/null | tr -d ' \n'); [ -n "$IP" ] || IP=$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 MD=""; [ -f "$CF" ] && . "$CF"
 need(){ [ -n "$MD" ] || { b "اول بزن: sudo tazmin-mail"; exit 1; }; }
 dkim_txt(){ tr -d '\n' < /etc/opendkim/keys/$MD/$SEL.txt | sed -E 's/.*\(\s*//; s/\s*\).*//; s/"\s*"//g; s/"//g; s/\s+/ /g'; }
