@@ -253,6 +253,7 @@ php -S 127.0.0.1:8095 -t $HT/h1/public_html >/dev/null 2>&1 & R1=$!; php -S 127.
 printf 'http://127.0.0.1:8095\nabcdefgh12341\n' | TZ_HOSTS_TEST=1 php "$A/hosts.php" backup >/dev/null || { echo "::error::backup host pair"; exit 1; }
 printf 'http://127.0.0.1:8096\nabcdefgh12342\n\n' | TZ_HOSTS_TEST=1 php "$A/hosts.php" monitor >/dev/null || { echo "::error::monitor host pair"; exit 1; }
 php "$A/cron.php" offsite-now >/dev/null || { echo "::error::offsite send"; exit 1; }
+TZ_HOSTS_TEST=1 php "$A/hosts.php" relink > /tmp/hrl.txt || { echo "::error::hosts relink"; cat /tmp/hrl.txt; exit 1; }; grep -q 'هاست ذخیره دوباره' /tmp/hrl.txt && grep -q 'نگهبان دوباره' /tmp/hrl.txt || { echo "::error::hosts relink msg"; cat /tmp/hrl.txt; exit 1; }
 php "$A/hosts.php" status > /tmp/hst.txt; grep -q 'نسخهٔ کامل سرور: [1-9]' /tmp/hst.txt || { echo "::error::host status"; cat /tmp/hst.txt; exit 1; }
 [ "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8095/abcdefgh12341/?a=ping')" = 404 ] || { echo "::error::receiver not hidden"; exit 1; }
 grep -rqs '127.0.0.1:809' "$A/storage" $HT/h1/.cache $HT/h2/.cache && { echo "::error::host address stored in plain text"; exit 1; }

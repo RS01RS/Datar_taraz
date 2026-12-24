@@ -568,7 +568,11 @@ read -rsp "  تکهٔ ۱: " K1; echo; read -rsp "  تکهٔ ۲: " K2; echo; K="$
 [ "${1:-}" = site ] && { printf '%s\n%s\n%s\n' "$T" "$C" "$K" | php "$A/restore_bale.php" site; R=$?; unset T K; exit $R; }
 systemctl stop cron 2>/dev/null
 printf '%s\n%s\n%s\n' "$T" "$C" "$K" | php "$A/restore_bale.php"; R=$?
-[ $R = 0 ] && { echo "… تازه‌ترین تغییرات از هاست ذخیره"; printf '\n\n%s\n' "$K" | php "$A/restore_bale.php" host; }
+if [ -n "${TZ_DRILL:-}" ] || [ -f /root/.tz-drill ]; then
+  [ $R = 0 ] && echo "🧪 تمرین: هاست ذخیره و نگهبان دست نخوردند (به سرور فعلی وصل می‌مانند)؛ تغییرات چند ساعت اخیر در تمرین لازم نیست."
+else
+  [ $R = 0 ] && { echo "… تازه‌ترین تغییرات از هاست ذخیره"; printf '\n\n%s\n' "$K" | php "$A/restore_bale.php" host; }
+fi
 unset T K
 tz_fin $R
 exit $R
@@ -631,6 +635,7 @@ cat > /usr/local/bin/tazmin-hosts <<'HS'
 #   sudo tazmin-hosts monitor-bot عوض کردن بات بلهٔ هشدار نگهبان
 #   sudo tazmin-hosts cron        دستور Cron Job هر دو هاست را نشان می‌دهد
 #   sudo tazmin-hosts backup-now  همین الان پشتیبان بگیر و بفرست
+#   sudo tazmin-hosts relink      هر دو هاست دوباره به همین سرور وصل شوند (بدون بارگذاری)
 set -uo pipefail
 [ "$(id -u)" = 0 ] || { echo "با sudo اجرا کن"; exit 1; }
 A=/var/www/tazmin/tazmin_app
@@ -654,10 +659,11 @@ case "${1:-}" in
 backup|monitor) setup "$1";;
 backup-now) echo "… پشتیبان‌گیری و ارسال (چند دقیقه)"; runuser -u www-data -- php "$A/cron.php" offsite-now >/dev/null 2>&1 && echo "✓ فرستاده شد" || echo "✗ ارسال نشد؛ بزن: sudo tazmin-hosts status";;
 status) H status;;
+relink) H relink;;
 cron) H cron;;
 monitor-bot) T=$(ask "توکن بات هشدار (دیده نمی‌شود): "); printf '%s\n' "$T" | H bot-who || { unset T; exit 1; }; read -rp "این خودت هستی؟ (y/n) " OK; [ "$OK" = y ] || { echo "لغو شد. در بله بات را Start کن و دوباره بزن."; unset T; exit 1; }; read -rp "همهٔ خبرهای مدیریتی (مشتری تازه، پرداخت، پاک‌سازی، هشدارها) هم فقط با همین بات بیاید؟ (y/n) " AD; printf '%s\n%s\n' "$T" "$AD" | H monitor-bot; unset T;;
 diag) F=$(ask "نام پوشه روی هاست (دیده نمی‌شود): "); D=$(ask "دامنهٔ همان هاست (دیده نمی‌شود): "); printf '%s\n%s\n' "$D" "$F" | H diag; unset D F;;
-*) sed -n '2,8p' "$0" | sed 's/^# \?//';;
+*) sed -n '2,9p' "$0" | sed 's/^# \?//';;
 esac
 HS
 chmod 755 /usr/local/bin/tazmin-hosts
