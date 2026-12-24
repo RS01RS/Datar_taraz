@@ -111,7 +111,11 @@ printf '%s' "$SRC_PASS" > "$T/p"; chmod 600 "$T/p"
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$T/s.enc" -out "$T/s.zip" -pass file:"$T/p" 2>/dev/null || { echo "رمز سورس اشتباه است"; exit 1; }
 rm -f "$T/p"; unzip -q "$T/s.zip" -d "$T/x"
 # نسخه‌ای از کد سرور و اسکریپت نصب برای «بستهٔ کامل» روزانه (تا بازیابی بدون گیت‌هاب هم ممکن باشد)
-mkdir -p /var/lib/tazmin && cp -f "$T/s.enc" /var/lib/tazmin/server.enc && cp -f "$(readlink -f "$0" 2>/dev/null || echo "$0")" /var/lib/tazmin/setup.sh 2>/dev/null; chgrp www-data /var/lib/tazmin /var/lib/tazmin/* 2>/dev/null; chmod 750 /var/lib/tazmin; chmod 640 /var/lib/tazmin/* 2>/dev/null || true
+mkdir -p /var/lib/tazmin && cp -f "$T/s.enc" /var/lib/tazmin/server.enc
+# خود اسکریپت (وقتی با curl | bash اجرا شده، فایلی ندارد؛ آن موقع از آینه گرفته می‌شود — شکستش نصب را متوقف نمی‌کند)
+_SF=$(readlink -f "$0" 2>/dev/null || true); if [ -n "$_SF" ] && [ -f "$_SF" ] && head -c 200 "$_SF" | grep -q bash; then cp -f "$_SF" /var/lib/tazmin/setup.sh 2>/dev/null || true
+else curl -fsSL --max-time 60 -o /var/lib/tazmin/setup.sh "https://cdn.jsdelivr.net/gh/RS01RS/Factor-Saz@main/setup.sh" 2>/dev/null || true; fi
+chgrp www-data /var/lib/tazmin /var/lib/tazmin/* 2>/dev/null; chmod 750 /var/lib/tazmin; chmod 640 /var/lib/tazmin/* 2>/dev/null || true
 # پیش از جایگزینی: اگر حتی یک فایل خطای نحوی داشت، نصب نمی‌شود و نسخهٔ فعلی دست نمی‌خورد
 if command -v php >/dev/null 2>&1; then
   BAD=$(find "$T/x" -name '*.php' -print0 | xargs -0 -n1 php -l 2>&1 | grep -v '^No syntax errors' | grep -v '^$' | head -3 || true)
