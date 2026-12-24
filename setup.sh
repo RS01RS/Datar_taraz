@@ -672,6 +672,100 @@ diag) F=$(ask "نام پوشه روی هاست (دیده نمی‌شود): "); D
 esac
 HS
 chmod 755 /usr/local/bin/tazmin-hosts
+cat > /usr/local/bin/tazmin-ai <<'AI'
+#!/usr/bin/env bash
+# دستیار زبانی محلی دفتر تراز (llama.cpp + مدل Qwen2.5) — فقط روی 127.0.0.1، بدون فرستادن اطلاعات به بیرون
+#   sudo tazmin-ai install [3b|7b]     نصب یا ارتقا (پیش‌فرض 3b؛ 7b دقیق‌تر ولی کندتر و ۸ گیگ رم)
+#   sudo tazmin-ai model /root/x.gguf  استفاده از فایل مدلی که خودت روی سرور گذاشته‌ای
+#   sudo tazmin-ai status | test | restart | stop | remove
+set -uo pipefail
+D=/opt/tazmin-ai; M=$D/models; SV=tazmin-ai
+g(){ echo "✓ $*"; }; w(){ echo "! $*"; }; b(){ echo "✗ $*"; }
+[ "$(id -u)" = 0 ] || { b "با sudo بزن"; exit 1; }
+mem_gb(){ awk '/MemTotal/{printf "%d", $2/1048576}' /proc/meminfo; }
+health(){ curl -fsS --max-time 3 http://127.0.0.1:8088/health 2>/dev/null | grep -q ok; }
+svc(){ local T=$(( $(nproc) > 4 ? $(nproc) / 2 : 2 )) MX=${1:-5G}
+  cat > /etc/systemd/system/$SV.service <<UNIT
+[Unit]
+Description=Daftar Taraz local LLM (llama.cpp)
+After=network.target
+[Service]
+User=tzai
+Group=tzai
+Environment=LD_LIBRARY_PATH=$D/bin
+ExecStart=$D/bin/llama-server -m $M/current.gguf --host 127.0.0.1 --port 8088 -t $T -c 4096 --parallel 2 -n 512
+Restart=always
+RestartSec=5
+Nice=10
+CPUQuota=$((T * 100))%
+MemoryMax=$MX
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=$D
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload; systemctl enable --now $SV >/dev/null 2>&1; systemctl restart $SV
+  echo -n "⏳ بالا آمدن مدل"; for i in $(seq 1 90); do health && { echo; g "دستیار روشن است (127.0.0.1:8088، $T هسته، سقف رم $MX)"; rm -f /tmp/tz_llm_up; return 0; }; echo -n "."; sleep 2; done
+  echo; b "مدل بالا نیامد؛ گزارش: journalctl -u $SV -n 30"; return 1; }
+getbin(){ [ -x "$D/bin/llama-server" ] && return 0
+  echo "… دریافت llama.cpp از گیت‌هاب"
+  local J U T; J=$(curl -fsSL --max-time 40 https://api.github.com/repos/ggml-org/llama.cpp/releases/latest) || { b "گیت‌هاب در دسترس نبود"; return 1; }
+  U=$(printf '%s' "$J" | grep -o '"browser_download_url": *"[^"]*bin-ubuntu-x64\.\(zip\|tar\.gz\)"' | head -1 | sed 's/.*"\(https[^"]*\)"$/\1/')
+  [ -n "$U" ] || { b "فایل لینوکس llama.cpp پیدا نشد"; return 1; }
+  T=$(mktemp -d); curl -fL --retry 3 --max-time 900 -o "$T/p" "$U" || { b "دانلود llama.cpp نشد"; rm -rf "$T"; return 1; }
+  mkdir -p "$T/x"; case "$U" in *.zip) unzip -q "$T/p" -d "$T/x";; *) tar -xzf "$T/p" -C "$T/x";; esac
+  local S; S=$(find "$T/x" -type f -name llama-server | head -1); [ -n "$S" ] || { b "llama-server داخل بسته نبود"; rm -rf "$T"; return 1; }
+  mkdir -p "$D/bin"; cp -a "$(dirname "$S")/." "$D/bin/"; chmod 755 "$D/bin/llama-server"; rm -rf "$T"
+  "$D/bin/llama-server" --version >/dev/null 2>&1 || LD_LIBRARY_PATH=$D/bin "$D/bin/llama-server" --version >/dev/null 2>&1 || { b "llama-server روی این سرور اجرا نشد"; return 1; }
+  g "llama.cpp نصب شد"; }
+isgguf(){ [ -f "$1" ] && [ "$(head -c 4 "$1")" = "GGUF" ] && [ "$(stat -c %s "$1")" -gt 500000000 ]; }
+getmodel(){ local Z=$1 R N F
+  case "$Z" in 7b) R=bartowski/Qwen2.5-7B-Instruct-GGUF; N=Qwen2.5-7B-Instruct-Q4_K_M.gguf;; *) R=bartowski/Qwen2.5-3B-Instruct-GGUF; N=Qwen2.5-3B-Instruct-Q4_K_M.gguf;; esac
+  F=$M/$N; mkdir -p "$M"
+  if ! isgguf "$F"; then
+    for B in ${TZ_AI_URL:-} https://huggingface.co/$R/resolve/main/$N https://hf-mirror.com/$R/resolve/main/$N; do
+      echo "… دریافت مدل ($Z، حدود $([ "$Z" = 7b ] && echo ۴٫۷ || echo ۲) گیگ) از $(echo "$B" | sed -E 's#https?://([^/]+).*#\1#')"
+      curl -fL --retry 3 --retry-delay 5 -C - --max-time 7200 -o "$F.part" "$B" && mv -f "$F.part" "$F" && isgguf "$F" && break
+      w "از این نشانی نشد"; rm -f "$F"
+    done
+  fi
+  isgguf "$F" || { b "مدل دانلود نشد (احتمالاً سایت مدل از ایران بسته است)."
+    echo "  راه دوم: فایل $N را از جای دیگری بگیر و با WinSCP در /root بگذار، بعد بزن: sudo tazmin-ai model /root/$N"; return 1; }
+  ln -sf "$F" "$M/current.gguf"; g "مدل آماده: $N"; }
+case "${1:-status}" in
+install)
+  Z=${2:-3b}; [ "$Z" = 7b ] && [ "$(mem_gb)" -lt 12 ] && { w "رم کمتر از ۱۲ گیگ است؛ 3b نصب می‌شود"; Z=3b; }
+  id tzai >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin -d $D tzai
+  getbin || exit 1; getmodel "$Z" || exit 1
+  chown -R root:tzai $D; chmod -R o-rwx $D; chmod 750 $D $D/bin $M
+  svc "$([ "$Z" = 7b ] && echo 8G || echo 5G)" || exit 1
+  "$0" test;;
+model)
+  S=${2:-}; isgguf "$S" || { b "فایل GGUF معتبر نیست: $S"; exit 1; }
+  id tzai >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin -d $D tzai
+  getbin || exit 1; mkdir -p $M; cp -f "$S" "$M/$(basename "$S")"; ln -sf "$M/$(basename "$S")" "$M/current.gguf"
+  chown -R root:tzai $D; chmod -R o-rwx $D; chmod 750 $D $D/bin $M
+  SZ=$(stat -c %s "$S"); svc "$([ "$SZ" -gt 3500000000 ] && echo 8G || echo 5G)" && "$0" test;;
+test)
+  health || { b "دستیار روشن نیست"; exit 1; }
+  T0=$(date +%s%N)
+  R=$(curl -fsS --max-time 60 http://127.0.0.1:8088/v1/chat/completions -H 'Content-Type: application/json' -d '{"messages":[{"role":"user","content":"فقط با یک کلمهٔ فارسی جواب بده: پایتخت ایران کجاست؟"}],"max_tokens":16,"temperature":0}' | sed -n 's/.*"content":"\([^"]*\)".*/\1/p' | head -1)
+  echo "✓ جواب آزمایشی: ${R:-—} ($(( ($(date +%s%N) - T0) / 1000000 )) میلی‌ثانیه)";;
+status)
+  systemctl is-active --quiet $SV && g "سرویس روشن" || b "سرویس خاموش (نصب: sudo tazmin-ai install)"
+  [ -L $M/current.gguf ] && echo "  مدل: $(basename "$(readlink -f $M/current.gguf)")"
+  health && g "سلامت: پاسخ می‌دهد" || w "سلامت: پاسخ نمی‌دهد"
+  systemctl show $SV -p MemoryCurrent --value 2>/dev/null | awk '$1~/^[0-9]+$/{printf "  رم مصرفی: %.1f گیگ\n", $1/1073741824}';;
+restart) systemctl restart $SV && sleep 3 && "$0" status;;
+stop) systemctl stop $SV && g "خاموش شد";;
+remove) systemctl disable --now $SV >/dev/null 2>&1; rm -f /etc/systemd/system/$SV.service; systemctl daemon-reload; rm -rf /opt/tazmin-ai; rm -f /tmp/tz_llm_up; g "دستیار حذف شد";;
+*) sed -n '2,6p' "$0";;
+esac
+AI
+chmod 755 /usr/local/bin/tazmin-ai
 cat > /usr/local/bin/tazmin-mail <<'ML'
 #!/usr/bin/env bash
 # سرور ایمیل دفتر تراز روی همین سرور:
