@@ -131,6 +131,9 @@ if [ "$UPDATE" = 0 ]; then
   echo "$PANEL" > "$APP/tazmin_app/.panel"
 else
   PANEL=$(cat "$APP/tazmin_app/.panel"); DOMAIN=$(cat "$APP/tazmin_app/.domain" 2>/dev/null || echo "")
+  # ورودی‌های عمومی همیشه تازه شوند؛ پوشهٔ پنل اگر بعد از بازیابی نبود ساخته شود (۴۰۴ پنل)
+  if echo "$PANEL" | grep -Eq '^panel-[a-z0-9-]+$'; then mkdir -p "$APP/public_api/$PANEL" && cp -f "$T/x/public_api/admin/index.php" "$APP/public_api/$PANEL/index.php"; fi
+  [ -f "$T/x/public_api/index.php" ] && cp -f "$T/x/public_api/index.php" "$APP/public_api/index.php"
 fi
 ok "کد در $APP"
 
