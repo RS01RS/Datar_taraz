@@ -37,8 +37,11 @@ fi
 SRC_PASS=$(asks "رمز سورس (همان SRC_PASS گیت‌هاب)")
 
 say "۱/۸ نصب بسته‌ها (چند دقیقه)"
-apt-get update -qq
-apt-get install -y -qq nginx mariadb-server php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip \
+# سرور تازه: اوبونتو اول خودش آپدیت امنیتی نصب می‌کند؛ صبر تا قفل apt آزاد شود (حداکثر ۳۰ دقیقه)
+for _i in $(seq 1 360); do fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock >/dev/null 2>&1 || pgrep -x unattended-upgr >/dev/null || break; [ "$_i" = 1 ] && echo "⏳ اوبونتو در حال نصب آپدیت‌های خودش است؛ صبر می‌کنیم…"; sleep 5; done
+export DEBIAN_FRONTEND=noninteractive
+apt-get -o DPkg::Lock::Timeout=600 update -qq
+apt-get -o DPkg::Lock::Timeout=600 install -y -qq nginx mariadb-server php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip \
   certbot python3-certbot-nginx ufw fail2ban unzip curl openssl cron unattended-upgrades dnsutils >/dev/null
 # خواندن خودکار چک (اختیاری؛ اگر نصب نشد بقیهٔ کار ادامه پیدا می‌کند)
 if ! command -v tesseract >/dev/null 2>&1 || ! tesseract --list-langs 2>/dev/null | grep -qx fas; then
