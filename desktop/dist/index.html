@@ -4,7 +4,7 @@
 <div id="b" style="display:none"><button onclick="go(1)">باز کردن برنامه</button><button class="o" onclick="showLan()">🖧 اتصال به سرور شبکه</button><br><small><a href="#" onclick="resetUi();return false">برگشت به نسخهٔ اصلی صفحه‌ها (اگر برنامه درست باز نمی‌شود)</a></small></div>
 <div id="lan"><p style="margin:0 0 8px">آدرس کامپیوتر سرور شبکه (روی سرور در «همکاران و همگام‌سازی ← شبکهٔ محلی» نوشته شده):</p>
 <input id="a" placeholder="192.168.1.10"><br><button onclick="useLan()">اتصال</button><button class="o" onclick="forget()">کار روی همین کامپیوتر</button><p id="lm" style="color:#a33"></p></div></div>
-<script>const H=['app.tazmintaraz.ir','app.tazminhesabdari.ir','app.taraztazmin.ir','app.daftartaraz.ir'];
+<script>const H=['app.daftartaraz.ir','app.tazmintaraz.ir','app.tazminhesabdari.ir','app.taraztazmin.ir'];
 const $=i=>document.getElementById(i);const inv=(c,a)=>window.__TAURI_INTERNALS__.invoke(c,a);
 const to=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))]);
 const ls={g:k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}},s:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};

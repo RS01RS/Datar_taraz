@@ -5,8 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       token:
-        description: 'متن امضاشده از پنل مدیریت (دامنه‌ها و جابه‌جایی سرور)'
-        required: true
+        description: 'متن امضاشده از پنل مدیریت (خالی = خودکار از خود سرور گرفته می‌شود)'
+        required: false
+        default: ''
 permissions:
   contents: write
 jobs:
@@ -19,6 +20,13 @@ jobs:
           TOK: ${{ github.event.inputs.token }}
         run: |
           T=$(printf '%s' "$TOK" | tr -d ' \r\n')
+          if [ -z "$T" ]; then # خودکار از سرور (همان متن عمومی /v1/app/hosts؛ امضا پایین بررسی می‌شود)
+            for B in https://api.daftartaraz.ir ${{ vars.TZ_DEPLOY_BASES || 'https://api.tazmintaraz.ir https://api.tazminhesabdari.ir' }}; do
+              T=$(curl -fsS -m 25 -H 'X-TT-Client: web/L2' "$B/v1/app/hosts?t=$(date +%s)" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("t",""))' 2>/dev/null | tr -d ' \r\n') || T=""
+              [ -n "$T" ] && break
+            done
+            [ -n "$T" ] || { echo "::error::سرور در دسترس نبود؛ متن را از پنل مدیریت بگذار"; exit 1; }
+          fi
           printf '%s' "$T" | grep -Eq '^[A-Za-z0-9_-]{20,4000}\.[A-Za-z0-9_-]{100,1000}$' || { echo "::error::متن نادرست است"; exit 1; }
           B=${T%%.*}; S=${T#*.}
           d64(){ local s; s=$(printf '%s' "$1" | tr '_-' '/+'); while [ $(( ${#s} % 4 )) -ne 0 ]; do s="$s="; done; printf '%s' "$s" | base64 -d; }
