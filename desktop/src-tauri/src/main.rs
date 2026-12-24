@@ -246,7 +246,7 @@ async fn win_update(app: tauri::AppHandle, url: String, sha: String) -> Result<(
     if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) { return Err("bad sha".into()); }
     // فقط از سرورهای خود دفتر تراز (نه هر آدرسی)
     let host = url.trim_start_matches("https://").split(['/', '?', ':']).next().unwrap_or("").to_lowercase();
-    let ok = ["tazmintaraz.ir", "tazminhesabdari.ir", "taraztazmin.ir"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
+    let ok = ["tazmintaraz.ir", "tazminhesabdari.ir", "taraztazmin.ir", "daftartaraz.ir"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
         // بعد از جابه‌جایی دامنه: نسخهٔ ویندوز از انتشار گیت‌هاب خود پروژه (فایل با sha256 بررسی می‌شود)
         || (host == "github.com" && url.starts_with("https://github.com/RS01RS/Factor-Saz/releases/download/"))
         || (host == "cdn.jsdelivr.net" && url.starts_with("https://cdn.jsdelivr.net/gh/RS01RS/Factor-Saz@"));

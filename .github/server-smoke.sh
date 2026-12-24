@@ -202,6 +202,29 @@ WT=$(curl -s -X POST --data-binary $'web2\nsecret3' "http://127.0.0.1:$P/lan/log
 curl -s -H "Authorization: Bearer $WT" "http://127.0.0.1:$P/lan/pull?since=0&lite=1" > /tmp/colite; grep -q $'\tcp1\t' /tmp/colite && ! grep -q $'\tinvoices\t' /tmp/colite || { echo "::error::co lite pull"; exit 1; }
 curl -s -H "Authorization: Bearer $WT" "http://127.0.0.1:$P/lan/pull?since=0" | grep -q $'\tinvoices\t' || { echo "::error::co full pull"; exit 1; }
 chk ws-lite "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0&lite=1" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
+# اتصال فروشگاه ووکامرس: جفت شدن، کاتالوگ، بررسی زنده، سفارش (بی‌تکرار)، لغو، امضای نادرست
+SG(){ php -r 'echo hash_hmac("sha256", $argv[1]."\n".$argv[2]."\n".$argv[3]."\n".$argv[4], $argv[5]);' "$1" "$2" "$3" "$4" "$5"; }
+SC=$(curl -s "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"name":"فروشگاه تست"}' "http://127.0.0.1:$P/v1/shop/pair" | php -r '$j=json_decode(stream_get_contents(STDIN),true);echo $j["code"]??"";')
+[ ${#SC} = 8 ] || { echo "::error::shop pair"; curl -s -H "Authorization: Bearer $TOK" -X POST -H "Content-Type: application/json" -d "{\"ws\":$WSN}" "http://127.0.0.1:$P/v1/shop/pair"; tail -5 /tmp/php-api.log; exit 1; }
+curl -s -X POST -H 'Content-Type: application/json' -d '{"code":"'"$SC"'","url":"https://shop.example.com","name":"x"}' "http://127.0.0.1:$P/v1/shop/connect" > /tmp/shc
+SID=$(php -r '$j=json_decode(file_get_contents("/tmp/shc"),true);echo $j["site"]??"";'); SSEC=$(php -r '$j=json_decode(file_get_contents("/tmp/shc"),true);echo $j["secret"]??"";')
+[ -n "$SID" ] && [ ${#SSEC} = 64 ] || { echo "::error::shop connect $(cat /tmp/shc)"; exit 1; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"code":"'"$SC"'","url":"https://x.com"}' "http://127.0.0.1:$P/v1/shop/connect")" = 403 ] || { echo "::error::shop code reuse"; exit 1; }
+chk shop-push "http://127.0.0.1:$P/v1/sync/push" 200 '"n":2' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WSN"',"wp":'"$WSW"',"ch":[{"c":"products","i":"sp1","d":{"id":"sp1","code":"SKU1","name":"شیر","price":1000,"unit":"عدد","stock0":0}},{"c":"_","i":"stocksnap","d":{"at":1,"m":{"sp1":5}}}]}'
+SREQ(){ local m=$1 pth=$2 body=$3 ts; ts=$(date +%s); curl -s -X "$m" -H "X-DT-Site: $SID" -H "X-DT-Ts: $ts" -H "X-DT-Sig: $(SG "$ts" "$m" "$pth" "$body" "$SSEC")" -H 'Content-Type: application/json' ${body:+--data-binary "$body"} "http://127.0.0.1:$P$pth"; }
+SREQ GET /v1/shop/catalog "" | grep -q '"sku":"SKU1".*"stock":5' || { echo "::error::shop catalog"; exit 1; }
+SREQ POST /v1/shop/check '{"items":[{"sku":"SKU1","qty":6,"price":1000}]}' | grep -q '"ok":false' || { echo "::error::shop check stock"; exit 1; }
+SREQ POST /v1/shop/check '{"items":[{"sku":"SKU1","qty":2,"price":1000}]}' | grep -q '^{"ok":true' || { echo "::error::shop check ok"; exit 1; }
+ORD='{"order":{"id":"501","number":"1501","status":"processing","customer":{"name":"علی","phone":"09120001122","address":"تهران"},"items":[{"sku":"SKU1","name":"شیر","qty":2,"price":1000},{"sku":"NOPE","name":"کالای ناشناس","qty":1,"price":500}],"shipping":300,"discount":100,"payment":{"amount":2700,"gateway":"زرین‌پال","ref":"A1"}}}'
+SREQ POST /v1/shop/order "$ORD" | grep -q '"invoice":"سایت-1501"' || { echo "::error::shop order"; exit 1; }
+SREQ POST /v1/shop/order "$ORD" | grep -q '"dup":true' || { echo "::error::shop order dup"; exit 1; }
+curl -s "${H[@]}" -H "Authorization: Bearer $TOK" "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" > /tmp/shpull
+php -r '$j=json_decode(file_get_contents("/tmp/shpull"),true); $inv=null;$pt=null; foreach($j["ch"] as $c){ if($c["c"]==="invoices"&&str_starts_with($c["i"],"wc")) $inv=$c["d"]; if($c["c"]==="parties"&&str_starts_with($c["i"],"wcc")) $pt=$c["d"]; }
+  exit($inv && $pt && $inv["partyId"]===$pt["id"] && $inv["items"][0]["refId"]==="sp1" && $inv["items"][1]["kind"]==="s" && $inv["payments"][0]["amount"]===2700 && $inv["shipping"]===300 ? 0 : 1);' || { echo "::error::shop invoice content"; exit 1; }
+SREQ POST /v1/shop/status '{"id":"501","status":"cancelled"}' | grep -q '"void":true' || { echo "::error::shop cancel"; exit 1; }
+TS=$(date +%s); [ "$(curl -s -o /dev/null -w '%{http_code}' -H "X-DT-Site: $SID" -H "X-DT-Ts: $TS" -H "X-DT-Sig: $(SG "$TS" GET /v1/shop/catalog "" wrongsecret)" "http://127.0.0.1:$P/v1/shop/catalog")" = 401 ] || { echo "::error::shop bad sig"; exit 1; }
+chk shop-sites "http://127.0.0.1:$P/v1/shop/sites?ws=$WSN" 200 '"status":"on"' "${H[@]}" -H "Authorization: Bearer $TOK"
+echo "✓ woocommerce shop link (pair, catalog, live check, order→invoice, cancel)"
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("co_mode","");'
 echo "✓ company server (users, permissions, own-only, license)"
 chk ws-open-old "http://127.0.0.1:$P/v1/sync/open" 200 "\"ws\":$WSN" "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"name":""}'
