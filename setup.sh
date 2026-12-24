@@ -549,7 +549,9 @@ tz_fin(){ # بعد از هر نوع بازیابی: دسترسی‌ها، به�
   local BR; BR=$(php -r 'require "/var/www/tazmin/tazmin_app/bootstrap.php"; echo backup_root();' 2>/dev/null); [ -n "$BR" ] && chown -R www-data:www-data "$BR" 2>/dev/null
   runuser -u www-data -- php "$A/install.php" migrate >/dev/null 2>&1
   if [ -n "${TZ_DRILL:-}" ] || [ -f /root/.tz-drill ]; then systemctl stop cron 2>/dev/null; echo "🧪 تمرین: کارهای زمان‌دار (پیامک یادآوری، پشتیبان، بازوها) خاموش ماند تا به مشتری‌ها پیام تکراری نرود."; else systemctl start cron 2>/dev/null; fi; systemctl reload php*-fpm 2>/dev/null
+  if [ "$1" = 0 ] && { [ -n "${TZ_DRILL:-}" ] || [ -f /root/.tz-drill ]; }; then echo; echo "✅ تمرین تمام شد. به DNS دست نزن؛ مشتری‌ها روی سرور فعلی می‌مانند."; echo "   وارسی: sudo tazmin-check  ·  جابه‌جایی واقعی: اول sudo rm -f /root/.tz-drill"; else
   [ "$1" = 0 ] && { echo; echo "✅ تمام شد. حالا در ArvanCloud رکورد A دامنه‌ها را روی IP همین سرور بگذار؛"; echo "   مشتری‌ها با همان حساب و اطلاعات، بدون ورود دوباره، ادامه می‌دهند."; echo "   بعد بزن: sudo tazmin-check"; }
+  fi
 }
 if [ "${1:-}" != site ]; then echo "⚠️ همهٔ اطلاعات فعلی این سرور با پشتیبان جایگزین می‌شود."; read -rp "ادامه؟ (yes) " OK; [ "$OK" = yes ] || exit 1; fi
 if [ "${1:-}" = host ]; then # بدون بله: مستقیم از هاست ذخیره (اول فقط index.php را از 1-wordpress.zip دوباره روی همان پوشه بارگذاری کن)

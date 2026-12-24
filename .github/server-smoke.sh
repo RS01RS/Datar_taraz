@@ -100,6 +100,7 @@ grep -q 'کارهای من' /tmp/body && { echo "::error::menu reset failed"; ex
 # سایت: ناحیهٔ کاربری، دانلود فقط بعد از ثبت‌نام، ایمیل، احراز هویت، کارت
 HS=(-H 'Host: tazmintaraz.ir')
 chk site-account "http://127.0.0.1:$P/account" 200 'ناحیهٔ کاربری' "${HS[@]}"
+for u in "/dl/daftar-taraz.zip" "/v1/shop/plugin.zip"; do t=$(curl -s -D - -o /tmp/pz.zip "${HS[@]}" "http://127.0.0.1:$P$u" | tr -d '\r' | grep -i '^content-type' ); unzip -l /tmp/pz.zip 2>/dev/null | grep -q 'daftar-taraz/daftar-taraz.php' && echo "$t" | grep -qi zip || { echo "::error::plugin download $u ($t)"; exit 1; }; done; echo "✓ plugin download"
 chk site-dl-lock "http://127.0.0.1:$P/downloads" 200 'اول ثبت‌نام کن' "${HS[@]}"
 c=$(curl -s -o /dev/null -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/get/android"); [ "$c" = 302 ] || { echo "::error::/get/android without signup → $c"; exit 1; }
 chk me-email   "http://127.0.0.1:$P/v1/me" 200 'ali@example.com' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"first_name":"علی","last_name":"تست","biz_type":"فروشگاه","email":"ali@example.com"}'
