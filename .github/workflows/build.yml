@@ -88,6 +88,16 @@ jobs:
       - name: Build (obfuscated release)
         run: cd "$SRC" && gradle assembleRelease bundleRelease --no-daemon --stacktrace
 
+      # نسخه‌های کافه‌بازار و مایکت: همان برنامه بدون به‌روزرسانی داخلی و بدون اجازهٔ نصب برنامه (اگر نشد، انتشار اصلی ادامه دارد)
+      - name: Store builds (Bazaar / Myket)
+        continue-on-error: true
+        run: |
+          cd "$SRC"; cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/main.apk"
+          for st in bazaar myket; do
+            if TZ_STORE=$st gradle assembleRelease --no-daemon -q; then cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/DaftarTaraz-$st.apk"; else echo "::warning::$st build failed"; fi
+          done
+          cp "$RUNNER_TEMP/main.apk" app/build/outputs/apk/release/app-release.apk
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -103,6 +113,7 @@ jobs:
             --title "دفتر تراز v${{ github.run_number }}" \
             --notes "Made by (R.S) · فایل Factor-Saz.apk را دانلود و نصب کن (روی همهٔ گوشی‌های اندروید ۷ به بالا). همهٔ فاکتورها فقط روی همین گوشی ذخیره می‌شوند." \
             --repo "${{ github.repository }}"
+          for f in DaftarTaraz-bazaar.apk DaftarTaraz-myket.apk; do [ -f "$f" ] && gh release upload "v${{ github.run_number }}" "$f" --repo "${{ github.repository }}" || true; done
 
       # آینه برای به‌روزرسانی داخل برنامه: شاخهٔ dl (از راه jsDelivr در شبکه‌هایی که گیت‌هاب کند یا بسته است)
       - name: Mirror for in-app update
