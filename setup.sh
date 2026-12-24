@@ -515,7 +515,7 @@ mysql -e "DROP DATABASE IF EXISTS tazmin; CREATE DATABASE tazmin CHARACTER SET u
 mysql --default-character-set=utf8mb4 tazmin < "$T/db.sql"
 chown -R www-data:www-data "$APP/tazmin_app"; chmod 600 "$APP/tazmin_app/config.php"; [ -d "$APP/tazmin_app/keys" ] && chmod 700 "$APP/tazmin_app/keys" && chmod 600 "$APP/tazmin_app/keys/"*
 systemctl reload nginx 2>/dev/null || true; for s in $(systemctl list-units --type=service --all | grep -o 'php[0-9.]*-fpm' | sort -u); do systemctl restart "$s"; done
-{ [ -n "${TZ_DRILL:-}" ] || [ -f /root/.tz-drill ]; } && { systemctl stop cron 2>/dev/null; echo "🧪 تمرین: کارهای زمان‌دار خاموش ماند (پیامک تکراری به مشتری‌ها نمی‌رود)."; }
+if [ -n "${TZ_DRILL:-}" ] || [ -f /root/.tz-drill ]; then { [ -n "${TZ_DRILL:-}" ] || [ -f /root/.tz-drill ]; } && { systemctl stop cron 2>/dev/null; echo "🧪 تمرین: کارهای زمان‌دار خاموش ماند (پیامک تکراری به مشتری‌ها نمی‌رود)."; }; else systemctl enable --now cron 2>/dev/null || true; fi
 echo "✓ بازگردانی تمام شد."
 echo "   مهم: یک بار بزن  sudo tazmin-update  تا آدرس پنل و دامنه‌های قبلی در وب‌سرور تنظیم شوند (رمز سورس را می‌پرسد)."
 D=$(cat $APP/tazmin_app/.domain 2>/dev/null); echo "   حالا رکورد A دامنه‌ها را به IP این سرور بده و بزن:  sudo tazmin-ssl ${D:-api.tazmintaraz.ir}"
