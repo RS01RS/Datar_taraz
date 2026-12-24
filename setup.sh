@@ -257,7 +257,7 @@ cat > /usr/local/bin/tazmin-ssl <<'SS'
 D=$(cat /var/www/tazmin/tazmin_app/.domain 2>/dev/null); [ -n "$1" ] && D="$1"
 [ -n "$D" ] || { echo "استفاده: tazmin-ssl api.tazmintaraz.ir"; exit 1; }
 echo "$D" | grep -Eq '^[a-z0-9.-]+\.[a-z]{2,}$' || { echo "✗ نام دامنه نامعتبر: $D"; exit 1; }
-IP=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++)if($i=="src")print $(i+1)}' | head -1); PUB=$(curl -fsS4 --max-time 8 https://api.ipify.org 2>/dev/null); R=$(dig +short A "$D" | tail -1)
+IP=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++)if($i=="src")print $(i+1)}' | head -1); PUB=$(cat /root/.tz-public-ip 2>/dev/null | tr -d " \n" || true); [ -n "$PUB" ] || PUB=$( (for u in https://api.ipify.org https://icanhazip.com https://ifconfig.me/ip https://ipinfo.io/ip; do curl -fsS4 --max-time 6 "$u" 2>/dev/null && break; done) | tr -d " \n" || true); R=$(dig +short A "$D" | tail -1)
 [ "$R" = "$IP" ] || [ "$R" = "$PUB" ] || [ -d "/etc/letsencrypt/live/$D" ] || { echo "✗ $D هنوز به $IP اشاره نمی‌کند (الان: ${R:-هیچ}). رکورد A را بساز و چند دقیقه بعد دوباره بزن."; exit 1; }
 sed -i "s/server_name [^;]*;/server_name $D $IP;/" /etc/nginx/sites-available/tazmin && nginx -t -q && systemctl reload nginx
 certbot --nginx -d "$D" --non-interactive --agree-tos --register-unsafely-without-email --redirect && echo "$D" > /var/www/tazmin/tazmin_app/.domain && echo "✓ SSL فعال شد: https://$D/v1/ping"
@@ -268,7 +268,7 @@ cat > /usr/local/bin/tazmin-domains <<'DM'
 # دامنه‌های اضافه (مثلاً دامنهٔ جدید برند) کنار دامنهٔ فعلی؛ هر دو همزمان کار می‌کنند
 # استفاده: sudo tazmin-domains api.tazmintaraz.ir app.tazmintaraz.ir tazmintaraz.ir www.tazmintaraz.ir
 F=/var/www/tazmin/tazmin_app/.domains
-IP=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++)if($i=="src")print $(i+1)}' | head -1); PUB=$(curl -fsS4 --max-time 8 https://api.ipify.org 2>/dev/null)
+IP=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++)if($i=="src")print $(i+1)}' | head -1); PUB=$(cat /root/.tz-public-ip 2>/dev/null | tr -d " \n" || true); [ -n "$PUB" ] || PUB=$( (for u in https://api.ipify.org https://icanhazip.com https://ifconfig.me/ip https://ipinfo.io/ip; do curl -fsS4 --max-time 6 "$u" 2>/dev/null && break; done) | tr -d " \n" || true)
 L=$(cat "$F" 2>/dev/null || true)
 for d in "$@"; do d=$(echo "$d" | tr 'A-Z' 'a-z'); echo "$d" | grep -Eq '^[a-z0-9.-]+\.[a-z]{2,}$' || { echo "✗ نامعتبر: $d"; continue; }; L="$L $d"; done
 MAIN=$(cat /var/www/tazmin/tazmin_app/.domain 2>/dev/null || true)
@@ -294,7 +294,7 @@ set -e; [ "$(id -u)" = 0 ] || { echo "با sudo اجرا کن"; exit 1; }
 D=$(echo "${1:-}" | tr 'A-Z' 'a-z' | sed -E 's#^(https?://)?(www\.|api\.|app\.)?##; s#/.*$##')
 echo "$D" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$' || { echo "استفاده: sudo tazmin-move newdomain.ir"; exit 1; }
 APP=/var/www/tazmin/tazmin_app; OLD=$(cat "$APP/.domain" 2>/dev/null || true); OB=${OLD#api.}
-IP=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++)if($i=="src")print $(i+1)}' | head -1); PUB=$(curl -fsS4 --max-time 8 https://api.ipify.org 2>/dev/null || true)
+IP=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++)if($i=="src")print $(i+1)}' | head -1); PUB=$(cat /root/.tz-public-ip 2>/dev/null | tr -d " \n" || true); [ -n "$PUB" ] || PUB=$( (for u in https://api.ipify.org https://icanhazip.com https://ifconfig.me/ip https://ipinfo.io/ip; do curl -fsS4 --max-time 6 "$u" 2>/dev/null && break; done) | tr -d " \n" || true)
 BAD=0; for h in "api.$D" "app.$D" "$D" "www.$D"; do R=$(dig +short A "$h" | tail -1); if [ "$R" = "$IP" ] || [ "$R" = "$PUB" ]; then echo "✓ $h"; else echo "✗ $h هنوز به این سرور اشاره نمی‌کند (الان: ${R:-هیچ})"; BAD=1; fi; done
 [ "$BAD" = 0 ] || { echo "اول رکوردهای A را درست کن (گاهی تا یک ساعت طول می‌کشد) و دوباره بزن."; exit 1; }
 echo "⏳ SSL دامنهٔ اصلی تازه…"; tazmin-ssl "api.$D" || { echo "✗ SSL نشد"; exit 1; }
