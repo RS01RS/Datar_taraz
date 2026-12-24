@@ -38,12 +38,12 @@ SRC_PASS=$(asks "رمز سورس (همان SRC_PASS گیت‌هاب)")
 
 say "۱/۸ نصب بسته‌ها (چند دقیقه)"
 # سرور تازه: اوبونتو اول خودش آپدیت امنیتی نصب می‌کند؛ صبر تا قفل apt آزاد شود (حداکثر ۳۰ دقیقه)
-for _i in $(seq 1 360); do fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock >/dev/null 2>&1 || pgrep -x unattended-upgr >/dev/null || break; [ "$_i" = 1 ] && echo "⏳ اوبونتو در حال نصب آپدیت‌های خودش است؛ صبر می‌کنیم…"; sleep 5; done
 export DEBIAN_FRONTEND=noninteractive
 PKGS="nginx mariadb-server php-fpm php-cli php-mysql php-curl php-mbstring php-xml php-zip certbot python3-certbot-nginx ufw fail2ban unzip curl openssl cron unattended-upgrades dnsutils"
 # به‌روزرسانی‌های بعدی: اگر همهٔ بسته‌ها نصب‌اند، apt (که از ایران کند است) اجرا نمی‌شود
 MISS=$(for p in $PKGS; do dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || echo "$p"; done)
 if [ -n "$MISS" ]; then
+  for _i in $(seq 1 360); do fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock >/dev/null 2>&1 || pgrep -x unattended-upgr >/dev/null || break; [ "$_i" = 1 ] && echo "⏳ اوبونتو در حال نصب آپدیت‌های خودش است؛ صبر می‌کنیم…"; sleep 5; done
   apt-get -o DPkg::Lock::Timeout=600 update -qq
   apt-get -o DPkg::Lock::Timeout=600 install -y -qq $PKGS >/dev/null
 else echo "✓ بسته‌ها از قبل نصب‌اند"; fi
