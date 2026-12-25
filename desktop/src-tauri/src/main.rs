@@ -70,7 +70,11 @@ async fn hw_serial(port: String, baud: u32, data: String, read_ms: u64) -> Resul
 fn base_dir() -> std::path::PathBuf {
     let home = std::env::var("USERPROFILE").map(std::path::PathBuf::from).unwrap_or_else(|_| std::env::temp_dir());
     let docs = home.join("Documents");
-    (if docs.is_dir() { docs } else { home }).join("تضمین تراز")  // نام پوشهٔ داده عوض نمی‌شود تا فایل‌های قبلی گم نشوند
+    let root = if docs.is_dir() { docs } else { home };
+    // نام تازه «دفتر تراز»؛ پوشهٔ قدیمی «تضمین تراز» یک بار با همهٔ فایل‌هایش جابه‌جا می‌شود (اگر نشد، همان قدیمی استفاده می‌شود تا هیچ فایلی گم نشود)
+    let (new, old) = (root.join("دفتر تراز"), root.join("تضمین تراز"));
+    if !new.exists() && old.is_dir() { let _ = std::fs::rename(&old, &new); }
+    if !new.exists() && old.is_dir() { old } else { new }
 }
 fn clean(p: &str) -> String {
     p.chars().map(|c| if "<>:\"/\\|?*".contains(c) || (c as u32) < 32 { '-' } else { c }).collect::<String>().trim().trim_matches('.').chars().take(120).collect()
