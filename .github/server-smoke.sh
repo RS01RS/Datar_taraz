@@ -205,10 +205,10 @@ php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/shop.php"; $I=array_
 $ok=count($I)===1&&$I[0]["type"]==="proforma"&&count($I[0]["items"])===1&&$I[0]["items"][0]["qty"]==2&&$I[0]["items"][0]["price"]==250000&&$I[0]["cust"]["phone"]==="09127778899"&&isset($P["sfc-9127778899"]);
 if(!$ok){var_export($I); exit(1);} echo "✓ storefront order → proforma\n";' "$SFWS" || { echo "::error::storefront order"; exit 1; }
 # منوی QR: نمایش، سفارش از میز، تأیید صندوق‌دار، قیمت از سرور، افزودنی
-php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/shop.php"; shop_put((int)$argv[1],[["services","qs1",["id"=>"qs1","name"=>"کاپوچینو","price"=>150000,"cat"=>"بار گرم"]],["services","qs2",["id"=>"qs2","name"=>"شات اضافه","price"=>30000,"mod"=>true]],["products","qp1",["id"=>"qp1","name"=>"آب معدنی","price"=>20000,"menu"=>true,"cat"=>"نوشیدنی آماده"]],["products","qp2",["id"=>"qp2","name"=>"شیر خام","price"=>0,"ing"=>true]]]);' "$SFWS"
+php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/shop.php"; shop_put((int)$argv[1],[["services","qs1",["id"=>"qs1","name"=>"کاپوچینو","price"=>150000,"cat"=>"بار گرم","desc"=>"دو شات با شیر بخارداده"]],["services","qs2",["id"=>"qs2","name"=>"شات اضافه","price"=>30000,"mod"=>true]],["products","qp1",["id"=>"qp1","name"=>"آب معدنی","price"=>20000,"menu"=>true,"cat"=>"نوشیدنی آماده"]],["products","qp2",["id"=>"qp2","name"=>"شیر خام","price"=>0,"ing"=>true]]]);' "$SFWS"
 chk qm-off "http://127.0.0.1:$P/m/asal-shop/3" 404 'پیدا نشد'
 chk qm-mode1 "http://127.0.0.1:$P/v1/store/front" 200 '"murl"' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"on":true,"slug":"asal-shop","title":"کافه تست","menu":1}'
-chk qm-view "http://127.0.0.1:$P/m/asal-shop/3" 200 'کاپوچینو'
+chk qm-view "http://127.0.0.1:$P/m/asal-shop/3" 200 'دو شات با شیر'
 grep -q 'شیر خام' /tmp/body && { echo "::error::qm ingredient shown"; exit 1; }
 chk qm-noorder "http://127.0.0.1:$P/m/asal-shop/3/order" 400 'فعال نیست' -X POST -H 'Content-Type: application/json' -d '{"items":[{"id":"qs1","q":1}]}'
 chk qm-mode2 "http://127.0.0.1:$P/v1/store/front" 200 '"ok":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"on":true,"slug":"asal-shop","title":"کافه تست","menu":2}'
