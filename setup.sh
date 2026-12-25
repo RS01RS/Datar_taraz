@@ -51,6 +51,14 @@ else echo "✓ بسته‌ها از قبل نصب‌اند"; fi
 if ! command -v tesseract >/dev/null 2>&1 || ! tesseract --list-langs 2>/dev/null | grep -qx fas; then
   timeout 600 apt-get install -y -qq tesseract-ocr tesseract-ocr-fas tesseract-ocr-eng >/dev/null 2>&1 && echo "✓ خوانش خودکار چک (OCR)" || echo "⚠ نصب خوانش چک انجام نشد؛ بعداً دوباره tazmin-update بزن"
 fi
+# مدل‌های دقیق Tesseract برای خواندن عکس فاکتور روی سرور (وقتی گوشی خوب نخواند)
+if command -v tesseract >/dev/null 2>&1 && [ ! -s /usr/share/tesseract-ocr/best/fas.traineddata -o ! -s /usr/share/tesseract-ocr/best/eng.traineddata ]; then
+  mkdir -p /usr/share/tesseract-ocr/best; okb=1
+  for L in fas eng; do [ -s /usr/share/tesseract-ocr/best/$L.traineddata ] && continue
+    timeout 300 curl -fsSL -o /tmp/$L.best "https://github.com/tesseract-ocr/tessdata_best/raw/main/$L.traineddata" && [ "$(stat -c%s /tmp/$L.best 2>/dev/null || echo 0)" -gt 1000000 ] && mv /tmp/$L.best /usr/share/tesseract-ocr/best/$L.traineddata || { okb=0; rm -f /tmp/$L.best; }
+  done
+  [ $okb = 1 ] && echo "✓ مدل‌های دقیق خواندن عکس" || echo "⚠ مدل‌های دقیق خواندن عکس دریافت نشد؛ موتور سرور با مدل معمولی کار می‌کند (tazmin-update بعدی دوباره امتحان می‌کند)"
+fi
 PHPV=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 SOCK=/run/php/php${PHPV}-fpm.sock
 ok "PHP $PHPV"
