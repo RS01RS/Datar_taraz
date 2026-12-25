@@ -204,6 +204,21 @@ chk sf-order-bot "http://127.0.0.1:$P/s/asal-shop/order" 200 '"no":""' -X POST -
 php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/shop.php"; $I=array_values(array_filter(shop_docs((int)$argv[1],"invoices"),fn($i)=>($i["src"]??"")==="store")); $P=shop_docs((int)$argv[1],"parties");
 $ok=count($I)===1&&$I[0]["type"]==="proforma"&&count($I[0]["items"])===1&&$I[0]["items"][0]["qty"]==2&&$I[0]["items"][0]["price"]==250000&&$I[0]["cust"]["phone"]==="09127778899"&&isset($P["sfc-9127778899"]);
 if(!$ok){var_export($I); exit(1);} echo "✓ storefront order → proforma\n";' "$SFWS" || { echo "::error::storefront order"; exit 1; }
+# منوی QR: نمایش، سفارش از میز، تأیید صندوق‌دار، قیمت از سرور، افزودنی
+php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/shop.php"; shop_put((int)$argv[1],[["services","qs1",["id"=>"qs1","name"=>"کاپوچینو","price"=>150000,"cat"=>"بار گرم"]],["services","qs2",["id"=>"qs2","name"=>"شات اضافه","price"=>30000,"mod"=>true]],["products","qp1",["id"=>"qp1","name"=>"آب معدنی","price"=>20000,"menu"=>true,"cat"=>"نوشیدنی آماده"]],["products","qp2",["id"=>"qp2","name"=>"شیر خام","price"=>0,"ing"=>true]]]);' "$SFWS"
+chk qm-off "http://127.0.0.1:$P/m/asal-shop/3" 404 'پیدا نشد'
+chk qm-mode1 "http://127.0.0.1:$P/v1/store/front" 200 '"murl"' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"on":true,"slug":"asal-shop","title":"کافه تست","menu":1}'
+chk qm-view "http://127.0.0.1:$P/m/asal-shop/3" 200 'کاپوچینو'
+grep -q 'شیر خام' /tmp/body && { echo "::error::qm ingredient shown"; exit 1; }
+chk qm-noorder "http://127.0.0.1:$P/m/asal-shop/3/order" 400 'فعال نیست' -X POST -H 'Content-Type: application/json' -d '{"items":[{"id":"qs1","q":1}]}'
+chk qm-mode2 "http://127.0.0.1:$P/v1/store/front" 200 '"ok":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"on":true,"slug":"asal-shop","title":"کافه تست","menu":2}'
+chk qm-order "http://127.0.0.1:$P/m/asal-shop/3/order" 200 '"ok":true' -X POST -H 'Content-Type: application/json' -d '{"items":[{"id":"qs1","q":2,"note":"کم‌شکر","m":["qs2","qs1"]},{"id":"qp2","q":1},{"id":"qp1","q":1,"p":1}]}'
+chk qm-pending "http://127.0.0.1:$P/v1/store/menu" 200 '"tbl":3' "${H[@]}" -H "Authorization: Bearer $TOK"
+QMID=$(grep -o '"id":[0-9]*' /tmp/body | head -1 | cut -d: -f2)
+php -r '$j=json_decode(file_get_contents("/tmp/body"),true); $o=$j["orders"][0]; $ok=count($o["items"])===2&&$o["items"][0]["p"]==150000&&count($o["items"][0]["m"])===1&&$o["items"][0]["note"]==="کم‌شکر"&&$o["items"][1]["p"]==20000&&$o["sum"]==2*180000+20000; if(!$ok){var_export($o);exit(1);} echo "✓ qm order prices\n";' || { echo "::error::qm prices"; exit 1; }
+chk qm-accept "http://127.0.0.1:$P/v1/store/menu" 200 '"ok":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d "{\"id\":$QMID,\"st\":1}"
+chk qm-empty "http://127.0.0.1:$P/v1/store/menu" 200 '"orders":\[\]' "${H[@]}" -H "Authorization: Bearer $TOK"
+chk qm-status-bad "http://127.0.0.1:$P/m/asal-shop/3/order/$QMID?k=bad" 200 '"st":-1'
 chk ws-pull1 "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'acct2inv' /tmp/body && { echo "::error::account 2 data leaked into account 1"; exit 1; } || true
 # خواندن کامل یک بخش (گزارش روی دستگاه کاری): صفحه‌بندی و جدا بودن حساب‌ها
