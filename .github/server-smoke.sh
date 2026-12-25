@@ -189,6 +189,21 @@ App::q("UPDATE tickets SET created=created-120 WHERE id IN (?,?)",[$t1,$t2]); kb
 $b1=App::q("SELECT who FROM ticket_msgs WHERE ticket_id=?",[$t1])->fetchAll(PDO::FETCH_COLUMN); $b2=App::q("SELECT who FROM ticket_msgs WHERE ticket_id=?",[$t2])->fetchAll(PDO::FETCH_COLUMN);
 $j=tk_json(App::one("SELECT * FROM tickets WHERE id=?",[$t1]),true); $ok=count(array_keys($b1,"bot"))===1&&!in_array("bot",$b2,true)&&count(array_keys($b2,"note"))===1&&end($j["msgs"])["name"]==="دستیار هوشمند 🤖";
 if(!$ok){var_export([$b1,$b2]); exit(1);} echo "✓ kb tickets\n";' || { echo "::error::kb tickets"; exit 1; }
+# فروشگاه آنلاین رایگان: تنظیم، صفحهٔ عمومی، سفارش ← پیش‌فاکتور، تلهٔ ربات
+SFWS=$(php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/shop.php"; $u=App::one("SELECT * FROM users WHERE phone=?",["09123334444"]); $w=App::one("SELECT id FROM workspaces WHERE owner_id=? ORDER BY id",[$u["id"]]); echo (int)$w["id"];')
+php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/shop.php"; shop_put((int)$argv[1],[["products","sfp1",["id"=>"sfp1","name"=>"عسل طبیعی","price"=>250000,"unit"=>"شیشه","cat"=>"خوراکی"]],["products","sfp2",["id"=>"sfp2","name"=>"کالای بایگانی","price"=>1000,"arch"=>true]],["products","sfp3",["id"=>"sfp3","name"=>"بی‌قیمت","price"=>0]]]);' "$SFWS"
+chk sf-save "http://127.0.0.1:$P/v1/store/front" 200 '"ok":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"on":true,"slug":"asal-shop","title":"عسل‌فروشی تست","about":"ارسال به سراسر کشور","phone":"02155555555"}'
+chk sf-bad-slug "http://127.0.0.1:$P/v1/store/front" 400 'slug' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"on":true,"slug":"Admin!"}'
+chk sf-get "http://127.0.0.1:$P/v1/store/front" 200 'asal-shop' "${H[@]}" -H "Authorization: Bearer $TOK"
+chk sf-page "http://127.0.0.1:$P/s/asal-shop" 200 'عسل طبیعی'
+grep -q 'کالای بایگانی\|بی‌قیمت' /tmp/body && { echo "::error::sf hidden items shown"; exit 1; }
+chk sf-404 "http://127.0.0.1:$P/s/no-such-shop" 404 'پیدا نشد'
+chk sf-order "http://127.0.0.1:$P/s/asal-shop/order" 200 '"ok":true' -X POST -H 'Content-Type: application/json' -d '{"items":[{"id":"sfp1","q":2},{"id":"sfp2","q":1}],"name":"خریدار تست","mobile":"۰۹۱۲۷۷۷۸۸۹۹","address":"تهران"}'
+chk sf-order-badmob "http://127.0.0.1:$P/s/asal-shop/order" 400 'موبایل' -X POST -H 'Content-Type: application/json' -d '{"items":[{"id":"sfp1","q":1}],"name":"x y","mobile":"123"}'
+chk sf-order-bot "http://127.0.0.1:$P/s/asal-shop/order" 200 '"no":""' -X POST -H 'Content-Type: application/json' -d '{"items":[{"id":"sfp1","q":1}],"name":"bot","mobile":"09120000000","w":"x"}'
+php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/shop.php"; $I=array_values(array_filter(shop_docs((int)$argv[1],"invoices"),fn($i)=>($i["src"]??"")==="store")); $P=shop_docs((int)$argv[1],"parties");
+$ok=count($I)===1&&$I[0]["type"]==="proforma"&&count($I[0]["items"])===1&&$I[0]["items"][0]["qty"]==2&&$I[0]["items"][0]["price"]==250000&&$I[0]["cust"]["phone"]==="09127778899"&&isset($P["sfc-9127778899"]);
+if(!$ok){var_export($I); exit(1);} echo "✓ storefront order → proforma\n";' "$SFWS" || { echo "::error::storefront order"; exit 1; }
 chk ws-pull1 "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'acct2inv' /tmp/body && { echo "::error::account 2 data leaked into account 1"; exit 1; } || true
 # خواندن کامل یک بخش (گزارش روی دستگاه کاری): صفحه‌بندی و جدا بودن حساب‌ها
