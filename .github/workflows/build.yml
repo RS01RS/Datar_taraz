@@ -54,6 +54,7 @@ jobs:
           [ ! -f "$SRC/tools/voice-test.js" ] || NODE_PATH="$T/node_modules" node "$SRC/tools/voice-test.js" "$SRC/app/src/main/assets"
           [ ! -f "$SRC/tools/recipe-test.js" ] || NODE_PATH="$T/node_modules" node "$SRC/tools/recipe-test.js" "$SRC/app/src/main/assets"
           [ ! -f "$SRC/tools/cafe-test.js" ] || NODE_PATH="$T/node_modules" node "$SRC/tools/cafe-test.js" "$SRC/app/src/main/assets"
+          [ ! -f "$SRC/tools/cafe2-test.js" ] || NODE_PATH="$T/node_modules" node "$SRC/tools/cafe2-test.js" "$SRC/app/src/main/assets"
 
       # زبان‌های خواندن متن عکس (فارسی + انگلیسی) برای کار بدون اینترنت روی گوشی
       - name: Bundle offline OCR data
