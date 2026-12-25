@@ -164,6 +164,22 @@ grep -q '09121112222' /tmp/body && { echo "::error::member of account 2 shows in
 chk ws-info2 "http://127.0.0.1:$P/v1/sync/info?ws=$WS2" 200 '09121112222' "${H[@]}" -H "Authorization: Bearer $TOK"
 chk ws-none "http://127.0.0.1:$P/v1/sync/info?ws=-1" 200 '"own":null' "${H[@]}" -H "Authorization: Bearer $TOK"
 chk ws-push2 "http://127.0.0.1:$P/v1/sync/push" 200 '"n":1' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"ws":'"$WS2"',"ch":[{"c":"invoices","i":"acct2inv","d":{"id":"acct2inv"}}]}'
+# گزارش شبانهٔ بله: محاسبه از اسناد همگام‌شده + متن پیگیری بدهی
+chk autorep-get "http://127.0.0.1:$P/v1/auto/report" 200 '"hour"' "${H[@]}" -H "Authorization: Bearer $TOK"
+php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/autorep.php";
+$pk=fn($d)=>seal(gzdeflate(json_encode($d,JSON_UNESCAPED_UNICODE),6)); $ws=777; $T=ar_jts(time()); $d=fn($k)=>sprintf("%d/%02d/%02d",intdiv($k,10000),intdiv($k,100)%100,$k%100);
+$yd=$d(ar_jts(time()-86400)); $td=$d($T); $soon=$d(ar_jts(time()+2*86400));
+$docs=[["invoices","i1",["type"=>"sale","date"=>$td,"items"=>[["name"=>"لامپ","qty"=>2,"price"=>50000]],"taxOn"=>true,"taxPct"=>10,"payments"=>[["amount"=>60000,"method"=>"نقد"]]]],
+ ["invoices","i2",["type"=>"sale","date"=>$yd,"dueDate"=>$yd,"items"=>[["name"=>"کابل","qty"=>1,"price"=>100000]],"payments"=>[]]],
+ ["invoices","i3",["type"=>"purchase","date"=>$td,"items"=>[["name"=>"x","qty"=>1,"price"=>30000]],"payments"=>[["amount"=>30000,"method"=>"چک","due"=>$soon]]]],
+ ["invoices","i4",["type"=>"sale","date"=>$td,"void"=>true,"items"=>[["name"=>"y","qty"=>1,"price"=>999999]]]],
+ ["cheques","q1",["dir"=>"in","amount"=>70000,"due"=>$soon,"st"=>"pending"]],["_","settings",["currency"=>"ریال"]],["businesses","b1",["id"=>"b1","name"=>"فروشگاه تست"]]];
+foreach($docs as [$c,$r,$x]) App::q("INSERT INTO ws_docs (ws_id,col,rid,data,rev,by_user,deleted,updated) VALUES (?,?,?,?,1,1,0,?)",[$ws,$c,$r,$pk($x),time()]);
+$R=ar_report($ws,time()); $t=ar_text($R);
+$ok=$R["sale"]==[1,110000.0]&&$R["buy"][0]==1&&$R["in"]==60000.0&&$R["open"]==[2,150000.0]&&$R["over"]==[1,100000.0]&&$R["cin"]==[1,70000.0]&&$R["cout"]==[1,30000.0]&&$R["saleY"][1]==100000.0&&str_contains($t,"فروشگاه تست")&&str_contains($t,"ریال")&&str_contains($t,"۱۰٪");
+$b=bot_text(["name"=>"علی","title"=>"فاکتور ۱","amount"=>"۱۰۰ تومان","date"=>"۱۴۰۵/۰۱/۰۱","biz"=>"x","k"=>"o","late"=>7]);
+$ok=$ok&&str_contains($b,"پیگیری پرداخت")&&str_contains($b,"۷ روز از آن گذشته");
+App::q("DELETE FROM ws_docs WHERE ws_id=?",[$ws]); if(!$ok){echo json_encode($R,JSON_UNESCAPED_UNICODE),"\n",$t,"\n",$b; exit(1);} echo "✓ autorep\n";' || { echo "::error::autorep"; exit 1; }
 chk ws-pull1 "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'acct2inv' /tmp/body && { echo "::error::account 2 data leaked into account 1"; exit 1; } || true
 # خواندن کامل یک بخش (گزارش روی دستگاه کاری): صفحه‌بندی و جدا بودن حساب‌ها
