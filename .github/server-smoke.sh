@@ -180,6 +180,15 @@ $ok=$R["sale"]==[1,110000.0]&&$R["buy"][0]==1&&$R["in"]==60000.0&&$R["open"]==[2
 $b=bot_text(["name"=>"علی","title"=>"فاکتور ۱","amount"=>"۱۰۰ تومان","date"=>"۱۴۰۵/۰۱/۰۱","biz"=>"x","k"=>"o","late"=>7]);
 $ok=$ok&&str_contains($b,"پیگیری پرداخت")&&str_contains($b,"۷ روز از آن گذشته");
 App::q("DELETE FROM ws_docs WHERE ws_id=?",[$ws]); if(!$ok){echo json_encode($R,JSON_UNESCAPED_UNICODE),"\n",$t,"\n",$b; exit(1);} echo "✓ autorep\n";' || { echo "::error::autorep"; exit 1; }
+# پشتیبانی هوشمند: جواب فوری، اولین جواب تیکت، سؤال بی‌ربط بی‌جواب
+chk kb-ask "http://127.0.0.1:$P/v1/support/ask" 200 '"ok":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"q":"رمز قفل برنامه یادم رفته"}'
+chk kb-ask-no "http://127.0.0.1:$P/v1/support/ask" 200 '"ok":false' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"q":"آب و هوای فردای تهران"}'
+php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/tickets.php"; require "'"$A"'/lib/supai.php"; setting_set("bot_on","0");
+$u=App::one("SELECT * FROM users ORDER BY id LIMIT 1"); $t1=tk_create($u,"","","تغییر قیمت گروهی","قیمت همه کالاها را چطور یکجا ده درصد گران کنم؟",[],[],"web","1"); $t2=tk_create($u,"","","سوال","آب و هوای فردا چطوره",[],[],"web","1");
+App::q("UPDATE tickets SET created=created-120 WHERE id IN (?,?)",[$t1,$t2]); kb_tick(); kb_tick();
+$b1=App::q("SELECT who FROM ticket_msgs WHERE ticket_id=?",[$t1])->fetchAll(PDO::FETCH_COLUMN); $b2=App::q("SELECT who FROM ticket_msgs WHERE ticket_id=?",[$t2])->fetchAll(PDO::FETCH_COLUMN);
+$j=tk_json(App::one("SELECT * FROM tickets WHERE id=?",[$t1]),true); $ok=count(array_keys($b1,"bot"))===1&&!in_array("bot",$b2,true)&&count(array_keys($b2,"note"))===1&&end($j["msgs"])["name"]==="دستیار هوشمند 🤖";
+if(!$ok){var_export([$b1,$b2]); exit(1);} echo "✓ kb tickets\n";' || { echo "::error::kb tickets"; exit 1; }
 chk ws-pull1 "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'acct2inv' /tmp/body && { echo "::error::account 2 data leaked into account 1"; exit 1; } || true
 # خواندن کامل یک بخش (گزارش روی دستگاه کاری): صفحه‌بندی و جدا بودن حساب‌ها
