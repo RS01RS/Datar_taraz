@@ -209,6 +209,7 @@ $ok=count($I)===1&&$I[0]["type"]==="proforma"&&count($I[0]["items"])===1&&$I[0][
 if(!$ok){var_export($I); exit(1);} echo "✓ storefront order → proforma\n";' "$SFWS" || { echo "::error::storefront order"; exit 1; }
 # منوی QR: نمایش، سفارش از میز، تأیید صندوق‌دار، قیمت از سرور، افزودنی
 php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/shop.php"; shop_put((int)$argv[1],[["services","qs1",["id"=>"qs1","name"=>"کاپوچینو","price"=>150000,"cat"=>"بار گرم","desc"=>"دو شات با شیر بخارداده"]],["services","qs2",["id"=>"qs2","name"=>"شات اضافه","price"=>30000,"mod"=>true]],["products","qp1",["id"=>"qp1","name"=>"آب معدنی","price"=>20000,"menu"=>true,"cat"=>"نوشیدنی آماده"]],["products","qp2",["id"=>"qp2","name"=>"شیر خام","price"=>0,"ing"=>true]]]);' "$SFWS"
+php -r 'require "'"$A"'/bootstrap.php"; $u=App::one("SELECT id,ent_over FROM users WHERE phone=?",["09123334444"]); $o=json_decode((string)$u["ent_over"],true)?:[]; $o["add"]=array_values(array_unique(array_merge($o["add"]??[],["qr_menu","qr_pay"]))); App::q("UPDATE users SET ent_over=? WHERE id=?",[json_encode($o),$u["id"]]);'
 chk qm-off "http://127.0.0.1:$P/m/asal-shop/3" 404 'پیدا نشد'
 chk qm-mode1 "http://127.0.0.1:$P/v1/store/front" 200 '"murl"' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"on":true,"slug":"asal-shop","title":"کافه تست","menu":1}'
 chk qm-view "http://127.0.0.1:$P/m/asal-shop/3" 200 'دو شات با شیر'
@@ -240,6 +241,8 @@ chk qm2-order "http://127.0.0.1:$P/m/cafe-two/2/order" 200 '"ok":true' -X POST -
 grep -q '"pay"' /tmp/body && { echo "::error::pay started while off"; exit 1; }
 chk qm2-pending "http://127.0.0.1:$P/v1/store/menu" 200 '"tbl":2' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'قلم مخفی' /tmp/body && { echo "::error::hidden item ordered"; exit 1; }
+php -r 'require "'"$A"'/bootstrap.php"; $u=App::one("SELECT id,ent_over FROM users WHERE phone=?",["09123334444"]); $o=json_decode((string)$u["ent_over"],true)?:[]; $o["add"]=array_values(array_diff($o["add"]??[],["qr_pay"])); $o["del"]=["qr_pay"]; App::q("UPDATE users SET ent_over=? WHERE id=?",[json_encode($o),$u["id"]]); @unlink("'"$A"'/storage/menu-cache/e".$u["id"].".json");'
+chk qm2-plan "http://127.0.0.1:$P/v1/menu" 403 'پلن' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"slug":"cafe-two","mode":2,"pay":{"gw":"zarinpal","on":true}}'
 chk ws-pull1 "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'acct2inv' /tmp/body && { echo "::error::account 2 data leaked into account 1"; exit 1; } || true
 # خواندن کامل یک بخش (گزارش روی دستگاه کاری): صفحه‌بندی و جدا بودن حساب‌ها
