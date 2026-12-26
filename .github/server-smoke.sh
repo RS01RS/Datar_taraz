@@ -222,6 +222,24 @@ php -r '$j=json_decode(file_get_contents("/tmp/body"),true); $o=$j["orders"][0];
 chk qm-accept "http://127.0.0.1:$P/v1/store/menu" 200 '"ok":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d "{\"id\":$QMID,\"st\":1}"
 chk qm-empty "http://127.0.0.1:$P/v1/store/menu" 200 '"orders":\[\]' "${H[@]}" -H "Authorization: Bearer $TOK"
 chk qm-status-bad "http://127.0.0.1:$P/m/asal-shop/3/order/$QMID?k=bad" 200 '"st":-1'
+# منوی QR نسخهٔ جدید: هر حساب جدا، تم، پنهان کردن قلم، فایل، کلید درگاه که برنمی‌گردد
+php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/shop.php"; shop_put((int)$argv[1],[["services","qs3",["id"=>"qs3","name"=>"قلم مخفی","price"=>50000,"qrHide"=>true]]]);' "$SFWS"
+chk qm2-save "http://127.0.0.1:$P/v1/menu" 200 '"murl"' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"slug":"cafe-two","mode":2,"title":"کافه دو","theme":{"p":"dark","l":"cards","c1":"#112233","bad":"<x>"},"pay":{"gw":"zarinpal","key":"abcd-1234-efgh-5678","on":false}}'
+chk qm2-get "http://127.0.0.1:$P/v1/menu" 200 '"slug":"cafe-two"' "${H[@]}" -H "Authorization: Bearer $TOK"
+grep -q 'abcd-1234' /tmp/body && { echo "::error::gateway key leaked"; exit 1; }
+grep -q '"has":true' /tmp/body || { echo "::error::gateway key not saved"; exit 1; }
+chk qm2-page "http://127.0.0.1:$P/m/cafe-two/2" 200 '#112233'
+grep -q 'قلم مخفی' /tmp/body && { echo "::error::qrHide item shown"; exit 1; }
+grep -q 'کاپوچینو' /tmp/body || { echo "::error::qm2 items missing"; exit 1; }
+PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+chk qm2-asset "http://127.0.0.1:$P/v1/menu/asset" 200 '"id"' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d "{\"b64\":\"$PNG\"}"
+QAID=$(grep -o '"id":"[a-z0-9]*"' /tmp/body | head -1 | cut -d'"' -f4)
+chk qm2-asset-get "http://127.0.0.1:$P/m-a/$QAID" 200 'PNG'
+chk qm2-asset-bad "http://127.0.0.1:$P/v1/menu/asset" 400 'فقط عکس' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"b64":"PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=="}'
+chk qm2-order "http://127.0.0.1:$P/m/cafe-two/2/order" 200 '"ok":true' -X POST -H 'Content-Type: application/json' -d '{"items":[{"id":"qs1","q":1},{"id":"qs3","q":1}],"pay":1}'
+grep -q '"pay"' /tmp/body && { echo "::error::pay started while off"; exit 1; }
+chk qm2-pending "http://127.0.0.1:$P/v1/store/menu" 200 '"tbl":2' "${H[@]}" -H "Authorization: Bearer $TOK"
+grep -q 'قلم مخفی' /tmp/body && { echo "::error::hidden item ordered"; exit 1; }
 chk ws-pull1 "http://127.0.0.1:$P/v1/sync/pull?ws=$WSN&since=0" 200 '"ch"' "${H[@]}" -H "Authorization: Bearer $TOK"
 grep -q 'acct2inv' /tmp/body && { echo "::error::account 2 data leaked into account 1"; exit 1; } || true
 # خواندن کامل یک بخش (گزارش روی دستگاه کاری): صفحه‌بندی و جدا بودن حساب‌ها
