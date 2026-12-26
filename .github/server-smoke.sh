@@ -104,6 +104,9 @@ for u in "/dl/daftar-taraz.zip" "/v1/shop/plugin.zip"; do t=$(curl -s -D - -o /t
 c=$(curl -s -o /tmp/aia.json -w '%{http_code}' -X POST "${H[@]}" -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' -d '{"q":"امروز چقدر فروختم"}' "http://127.0.0.1:$P/v1/ai/ask"); case "$c" in 200|402|503) echo "✓ ai ask route ($c)";; *) echo "::error::ai ask $c"; cat /tmp/aia.json; exit 1;; esac
 c=$(curl -s -o /tmp/aic.json -w '%{http_code}' "${H[@]}" -H "Authorization: Bearer $TOK" "http://127.0.0.1:$P/v1/ai/cfg"); [ "$c" = 200 ] && grep -q '"llm"' /tmp/aic.json && echo "✓ ai cfg llm flag" || { echo "::error::ai cfg $c"; cat /tmp/aic.json; exit 1; }
 chk site-dl-lock "http://127.0.0.1:$P/downloads" 200 'اول ثبت‌نام کن' "${HS[@]}"
+chk site-iphone "http://127.0.0.1:$P/iphone" 200 'Add to Home Screen' "${HS[@]}"
+grep -q "پشتیبان ابری با شمارهٔ موبایل" /tmp/body || { echo "::error::iphone guide"; exit 1; }
+cp /tmp/body /tmp/iphone.html
 c=$(curl -s -o /dev/null -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/get/android"); [ "$c" = 302 ] || { echo "::error::/get/android without signup → $c"; exit 1; }
 chk me-email   "http://127.0.0.1:$P/v1/me" 200 'ali@example.com' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"first_name":"علی","last_name":"تست","biz_type":"فروشگاه","email":"ali@example.com"}'
 chk kyc        "http://127.0.0.1:$P/v1/profile/kyc" 200 'pending' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"nc":"0013542419","birth":"1370/05/20"}'
