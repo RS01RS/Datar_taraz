@@ -108,6 +108,11 @@ chk site-iphone "http://127.0.0.1:$P/iphone" 200 'Add to Home Screen' "${HS[@]}"
 grep -q "پشتیبان ابری با شمارهٔ موبایل" /tmp/body || { echo "::error::iphone guide"; exit 1; }
 cp /tmp/body /tmp/iphone.html
 c=$(curl -s -o /dev/null -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/get/android"); [ "$c" = 302 ] || { echo "::error::/get/android without signup → $c"; exit 1; }
+php -r 'require "'"$A"'/bootstrap.php"; setting_set("dl_reg","0");'
+c=$(curl -s -o /dev/null -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/get/android"); [ "$c" != 302 ] || { echo "::error::dl_reg off still locked"; exit 1; }
+chk site-dl-open "http://127.0.0.1:$P/downloads" 200 'اندروید' "${HS[@]}"
+grep -q 'اول ثبت‌نام کن' /tmp/body && { echo "::error::dl_reg off still shows lock"; exit 1; }
+php -r 'require "'"$A"'/bootstrap.php"; setting_set("dl_reg","1");'
 chk me-email   "http://127.0.0.1:$P/v1/me" 200 'ali@example.com' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"first_name":"علی","last_name":"تست","biz_type":"فروشگاه","email":"ali@example.com"}'
 chk kyc        "http://127.0.0.1:$P/v1/profile/kyc" 200 'pending' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"nc":"0013542419","birth":"1370/05/20"}'
 chk cards      "http://127.0.0.1:$P/v1/profile/cards" 200 '6037' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"card":"6037991234567893","owner":"علی"}'
