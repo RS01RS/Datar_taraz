@@ -107,7 +107,7 @@ chk site-dl-lock "http://127.0.0.1:$P/downloads" 200 'اول ثبت‌نام ک�
 chk site-iphone "http://127.0.0.1:$P/iphone" 200 'Add to Home Screen' "${HS[@]}"
 grep -q "پشتیبان ابری با شمارهٔ موبایل" /tmp/body || { echo "::error::iphone guide"; exit 1; }
 cp /tmp/body /tmp/iphone.html
-grep -q 'trustseal.enamad.ir/logo.aspx?id=9498000' /tmp/iphone.html || { echo "::error::enamad seal missing in footer"; exit 1; }; echo '✓ enamad seal in footer'
+grep -qF "src='https://trustseal.enamad.ir/logo.aspx?id=9498000&Code=" /tmp/iphone.html || { echo "::error::enamad seal missing in footer"; exit 1; }; echo '✓ enamad seal in footer'
 c=$(curl -s -o /dev/null -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/get/android"); [ "$c" = 302 ] || { echo "::error::/get/android without signup → $c"; exit 1; }
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("dl_reg","0");'
 c=$(curl -s -o /dev/null -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/get/android"); [ "$c" != 302 ] || { echo "::error::dl_reg off still locked"; exit 1; }
