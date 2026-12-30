@@ -1,0 +1,69 @@
+name: Source sync
+
+# جابه‌جایی امن سورس با توسعه‌دهنده، بدون این‌که متن سورس یا رمز اصلی جایی دیده شود:
+# - کلید جلسه (K) یک بار ساخته می‌شود: با SRC_PASS رمز و در مخزن نگه داشته می‌شود (K.enc) و با کلید عمومی توسعه‌دهنده هم (K.rsa).
+# - export: سورس رمزشده با K به‌صورت artifact.
+# - patch.enc: فایل‌های تغییرکرده که توسعه‌دهنده با K رمز کرده؛ اعمال، دوباره با SRC_PASS رمز و ساخت شروع می‌شود.
+on:
+  push:
+    paths: ['.github/sync/req', '.github/sync/patch.enc', '.github/sync/dev_pub.pem']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: { group: source-patch, cancel-in-progress: false }
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync
+        env:
+          SRC_PASS: ${{ secrets.SRC_PASS }}
+        run: |
+          set -e
+          [ -n "$SRC_PASS" ] || { echo "::error::SRC_PASS not set"; exit 1; }
+          D=.github/sync; T="$RUNNER_TEMP"; CH=0
+          git config user.name "github-actions[bot]"; git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          PUBH=$(sha256sum $D/dev_pub.pem | cut -c1-16)
+          if [ ! -f $D/K.enc ] || [ "$(cat $D/K.pub 2>/dev/null)" != "$PUBH" ]; then
+            openssl rand -hex 32 > "$T/K"
+            openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -in "$T/K" -out $D/K.enc -pass env:SRC_PASS
+            openssl pkeyutl -encrypt -pubin -inkey $D/dev_pub.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$T/K" -out $D/K.rsa
+            echo "$PUBH" > $D/K.pub; git add $D/K.enc $D/K.rsa $D/K.pub; CH=1
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in $D/K.enc -out "$T/K" -pass env:SRC_PASS
+          fi
+          export KP=$(cat "$T/K")
+          dec(){ mkdir -p "$2"; openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$1" -out "$T/x.zip" -pass env:SRC_PASS; unzip -q "$T/x.zip" -d "$2"; rm -f "$T/x.zip"; }
+          enc(){ rm -f "$T/y.zip"; (cd "$2" && zip -qr -X "$T/y.zip" .); openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -in "$T/y.zip" -out "$1" -pass env:SRC_PASS; rm -f "$T/y.zip"; }
+          dec source.enc "$T/w/app"; dec server.enc "$T/w/srv"
+          A=0; S=0
+          if [ -f $D/patch.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in $D/patch.enc -out "$T/p.tgz" -pass env:KP
+            mkdir -p "$T/p"; tar -xzf "$T/p.tgz" -C "$T/p"
+            bad=$(cd "$T/p" && find . -type f ! -name .delete | sed 's#^\./##' | grep -v -E '^(app|srv)/' | grep -c . || true)
+            [ "$bad" = 0 ] || { echo "::error::bad path in patch"; exit 1; }
+            if [ -d "$T/p/app" ]; then cp -a "$T/p/app/." "$T/w/app/"; A=1; fi
+            if [ -d "$T/p/srv" ]; then cp -a "$T/p/srv/." "$T/w/srv/"; S=1; fi
+            if [ -f "$T/p/.delete" ]; then while read -r r; do case "$r" in *..*) continue;; app/*) rm -f "$T/w/$r"; A=1;; srv/*) rm -f "$T/w/$r"; S=1;; esac; done < "$T/p/.delete"; fi
+            if [ $A = 1 ]; then enc source.enc "$T/w/app"; fi
+            if [ $S = 1 ]; then enc server.enc "$T/w/srv"; fi
+            git rm -q $D/patch.enc; git add source.enc server.enc; CH=1
+            echo "✓ patch applied (app=$A srv=$S)"
+          fi
+          (cd "$T/w" && tar -czf "$T/out.tgz" app srv)
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -in "$T/out.tgz" -out "$T/src.k.enc" -pass env:KP
+          rm -rf "$T/w" "$T/out.tgz" "$T/K"
+          if [ $CH = 1 ]; then git commit -q -m "$(git log -1 --format=%s)"; git push -q; fi
+          echo "A=$A" >> "$GITHUB_ENV"; echo "S=$S" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with: { name: src-k, path: "${{ runner.temp }}/src.k.enc", retention-days: 3 }
+      - name: Start builds
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [ "${A:-0}" = 0 ] || gh workflow run build.yml --ref main
+          [ "${S:-0}" = 0 ] || gh workflow run deploy-server.yml --ref main
