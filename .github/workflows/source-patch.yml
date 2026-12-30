@@ -1,0 +1,44 @@
+name: Source patch
+
+# وصله روی سورس رمزدار، داخل خود گیت‌هاب: سورس فقط در همین ماشین باز می‌شود، وصله اعمال و دوباره رمز می‌شود.
+# هیچ تکه‌ای از سورس در خروجی چاپ نمی‌شود؛ وصله‌ها فقط «✓ / ✗» می‌نویسند.
+on:
+  push:
+    paths: ['.github/patch/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: { group: source-patch, cancel-in-progress: false }
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patches
+        env:
+          SRC_PASS: ${{ secrets.SRC_PASS }}
+        run: |
+          set -e
+          [ -n "$SRC_PASS" ] || { echo "::error::SRC_PASS not set"; exit 1; }
+          shopt -s nullglob
+          A=(.github/patch/app_*.py); S=(.github/patch/srv_*.py)
+          [ ${#A[@]} -gt 0 ] || [ ${#S[@]} -gt 0 ] || { echo "no patches"; exit 0; }
+          dec(){ mkdir -p "$2"; openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$1" -out "$RUNNER_TEMP/x.zip" -pass env:SRC_PASS; unzip -q "$RUNNER_TEMP/x.zip" -d "$2"; rm -f "$RUNNER_TEMP/x.zip"; }
+          enc(){ (cd "$2" && zip -qr -X "$RUNNER_TEMP/y.zip" .); openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -in "$RUNNER_TEMP/y.zip" -out "$1" -pass env:SRC_PASS; rm -f "$RUNNER_TEMP/y.zip"; }
+          if [ ${#A[@]} -gt 0 ]; then dec source.enc "$RUNNER_TEMP/src"; for p in "${A[@]}"; do python3 "$p" "$RUNNER_TEMP/src" > /dev/null 2>"$RUNNER_TEMP/err" || { echo "::error::$p failed: $(tail -c 300 "$RUNNER_TEMP/err" | tr -cd 'A-Za-z0-9 _:.\n-')"; exit 1; }; echo "✓ $p"; done; enc source.enc "$RUNNER_TEMP/src"; rm -rf "$RUNNER_TEMP/src"; fi
+          if [ ${#S[@]} -gt 0 ]; then dec server.enc "$RUNNER_TEMP/srv"; for p in "${S[@]}"; do python3 "$p" "$RUNNER_TEMP/srv" > /dev/null 2>"$RUNNER_TEMP/err" || { echo "::error::$p failed: $(tail -c 300 "$RUNNER_TEMP/err" | tr -cd 'A-Za-z0-9 _:.\n-')"; exit 1; }; echo "✓ $p"; done; enc server.enc "$RUNNER_TEMP/srv"; rm -rf "$RUNNER_TEMP/srv"; fi
+          git config user.name "github-actions[bot]"; git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/patch/app_*.py .github/patch/srv_*.py 2>/dev/null || true
+          git add source.enc server.enc
+          git commit -q -m "$(git log -1 --format=%s)"
+          git push -q
+          echo "A=${#A[@]}" >> "$GITHUB_ENV"; echo "S=${#S[@]}" >> "$GITHUB_ENV"
+      - name: Start builds
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [ "${A:-0}" = 0 ] || gh workflow run build.yml --ref main
+          [ "${S:-0}" = 0 ] || gh workflow run deploy-server.yml --ref main
