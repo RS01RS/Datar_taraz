@@ -110,6 +110,7 @@ cp /tmp/body /tmp/iphone.html
 grep -qF "src='https://trustseal.enamad.ir/logo.aspx?id=9498000&Code=" /tmp/iphone.html || { echo "::error::enamad seal missing in footer"; exit 1; }; echo '✓ enamad seal in footer'
 grep -q 'rel="canonical"' /tmp/iphone.html && grep -q 'application/ld+json' /tmp/iphone.html && grep -q '"SoftwareApplication"' /tmp/iphone.html || { echo "::error::seo tags"; exit 1; }; echo '✓ seo tags'
 c=$(curl -s -o /tmp/blog.html -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/blog/mohasebe-sood-aghsat"); [ "$c" = 200 ] && grep -q 'BlogPosting' /tmp/blog.html && [ "$(curl -s -o /dev/null -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/blog-img/cheque.webp")" = 200 ] || { echo "::error::blog"; exit 1; }; echo '✓ blog'
+c=$(curl -s "${HS[@]}" -H 'Content-Type: application/json' -X POST --data '{"i":"0123456789abcdef","g":"food","v":"1.0","c":{"r:pos":3,"b:psCash":2,"bad key":1},"l":{"r:pos":"صندوق"}}' "http://127.0.0.1:$P/v1/app/usage"); echo "$c" | grep -q '"ok":true' || { echo "::error::usage $c"; exit 1; }; echo '✓ usage'
 c=$(curl -s -o /dev/null -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/get/android"); [ "$c" = 302 ] || { echo "::error::/get/android without signup → $c"; exit 1; }
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("dl_reg","0");'
 c=$(curl -s -o /dev/null -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/get/android"); [ "$c" != 302 ] || { echo "::error::dl_reg off still locked"; exit 1; }
