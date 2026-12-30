@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build:
@@ -97,6 +98,23 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      # یک شمارهٔ نسخه برای همه: برنامه ۲٫۰٫N ، گیت‌هاب vN ، ویندوز ۲٫۰٫N (N = شمارهٔ همین ساخت)
+      - name: Set version
+        run: |
+          python3 - "$SRC" "${{ github.run_number }}" <<'PY'
+          import sys,os,re
+          src,n=sys.argv[1],int(sys.argv[2]);done=0
+          for g in ('app/build.gradle','app/build.gradle.kts'):
+              p=os.path.join(src,g)
+              if not os.path.exists(p): continue
+              s=open(p,encoding='utf-8').read()
+              m=re.search(r'versionCode\s*=?\s*(\d+)',s);cur=int(m.group(1)) if m else 0
+              s=re.sub(r'(versionCode\s*=?\s*)\d+',lambda x:x.group(1)+str(max(cur,n)),s,count=1)
+              s,k=re.subn(r'(versionName\s*=?\s*)"[^"]*"',lambda x:x.group(1)+'"2.0.%d"'%n,s,count=1)
+              open(p,'w',encoding='utf-8').write(s);done+=k
+          print('version set' if done else 'versionName not found');sys.exit(0 if done else 1)
+          PY
+
       # APK برای دانلود مستقیم · AAB برای گوگل پلی (فقط برای صاحب مخزن)
       - name: Build (obfuscated release)
         run: cd "$SRC" && gradle assembleRelease bundleRelease --no-daemon --stacktrace
@@ -123,7 +141,7 @@ jobs:
           (cd "$SRC/app/src/main/assets" && zip -qr -X "$RUNNER_TEMP/web.zip" . -x "tessdata/*")
           rm -rf "$SRC"
           gh release create "v${{ github.run_number }}" Factor-Saz.apk \
-            --title "دفتر تراز v${{ github.run_number }}" \
+            --title "دفتر تراز 2.0.${{ github.run_number }} (v${{ github.run_number }})" \
             --notes "Made by (R.S) · فایل Factor-Saz.apk را دانلود و نصب کن (روی همهٔ گوشی‌های اندروید ۷ به بالا). همهٔ فاکتورها فقط روی همین گوشی ذخیره می‌شوند." \
             --repo "${{ github.repository }}"
           for f in DaftarTaraz-bazaar.apk DaftarTaraz-myket.apk; do [ -f "$f" ] && gh release upload "v${{ github.run_number }}" "$f" --repo "${{ github.repository }}" || true; done
@@ -197,3 +215,8 @@ jobs:
           path: Tazmin-Admin.apk
           retention-days: 90
           if-no-files-found: warn
+
+      # نسخهٔ ویندوز هم با همین شماره ساخته شود
+      - name: Build Windows with same version
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh workflow run windows.yml --ref main || echo "::warning::windows dispatch failed"
