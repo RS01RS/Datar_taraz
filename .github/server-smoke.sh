@@ -128,11 +128,11 @@ c=$(curl -s -o /tmp/blog.html -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/
 c=$(curl -s "${HS[@]}" -H 'Content-Type: application/json' -X POST --data '{"i":"0123456789abcdef","g":"food","v":"1.0","c":{"r:pos":3,"b:psCash":2,"bad key":1},"l":{"r:pos":"صندوق"}}' "http://127.0.0.1:$P/v1/app/usage"); echo "$c" | grep -q '"ok":true' || { echo "::error::usage $c"; exit 1; }; echo '✓ usage'
 # آمار استفاده: پیش‌فرض خاموش؛ روشن/خاموش و مدت از پنل مدیریت
 c=$(curl -s "${HS[@]}" "http://127.0.0.1:$P/v1/pub/usage-cfg"); echo "$c" | grep -q '"on":false' || { echo "::error::usage-cfg default $c"; exit 1; }
-c=$(curl -s -o /tmp/uadm.html -w '%{http_code}' "http://127.0.0.1:$Q/?p=usage" -H "Cookie: __Host-tzadm=$SK"); [ "$c" = 200 ] && grep -q 'usectl' /tmp/uadm.html || { echo "::error::usage admin ctl $c"; exit 1; }
-curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=usage" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "a=usectl" --data-urlencode "on=1" --data-urlencode "days=30"
+c=$(curl -s -o /tmp/uadm.html -w '%{http_code}' "http://127.0.0.1:$Q/?p=usage&d=30" -H "Cookie: __Host-tzadm=$SK"); [ "$c" = 200 ] && grep -q 'usectl' /tmp/uadm.html || { echo "::error::usage admin ctl $c"; exit 1; }
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=usage&d=30" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "a=usectl" --data-urlencode "on=1" --data-urlencode "days=30"
 c=$(curl -s "${HS[@]}" "http://127.0.0.1:$P/v1/pub/usage-cfg"); echo "$c" | grep -q '"on":true' || { echo "::error::usage-cfg on $c"; exit 1; }
 c=$(curl -s "${HS[@]}" -H 'Content-Type: application/json' -X POST --data '{"i":"0123456789abcdef","g":"food","v":"1.0","c":{"r:pos":1}}' "http://127.0.0.1:$P/v1/app/usage"); echo "$c" | grep -q '"off"' && { echo "::error::usage still off $c"; exit 1; }
-curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=usage" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "a=usectl" --data-urlencode "days=30"
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=usage&d=30" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "a=usectl" --data-urlencode "days=30"
 c=$(curl -s "${HS[@]}" "http://127.0.0.1:$P/v1/pub/usage-cfg"); echo "$c" | grep -q '"on":false' || { echo "::error::usage-cfg off $c"; exit 1; }; echo '✓ usage on/off from admin'
 c=$(curl -s -o /dev/null -w '%{http_code}' "${HS[@]}" "http://127.0.0.1:$P/get/android"); [ "$c" = 302 ] || { echo "::error::/get/android without signup → $c"; exit 1; }
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("dl_reg","0");'
