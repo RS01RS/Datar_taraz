@@ -71,6 +71,21 @@ php -r 'require "'"$A"'/bootstrap.php"; App::q("INSERT INTO admin_sess (sh, crea
 for pg in dash users orders coupons sms tickets ops appcfg appmenu news errors ai psp site guard admdev audit plans mail mailcamp wipes hosts company; do
   chk "admin:$pg" "http://127.0.0.1:$Q/?p=$pg" 200 '</html>' -H "Cookie: __Host-tzadm=$SK"
 done
+# رزرو آنلاین نوبت
+php -r 'require "'"$A"'/bootstrap.php"; App::q("UPDATE users SET plan=?, plan_until=? WHERE phone=?", ["basic", time()+86400, "09123334444"]);'; rm -f "$A"/storage/menu-cache/e*.json
+chk book-cfg   "http://127.0.0.1:$P/v1/book" 200 'salon-test' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"slug":"salon-test","mode":1,"title":"سالن تست","cfg":{"sv":[{"n":"کوتاهی مو","p":100000,"d":30}],"st":["مریم"],"days":[true,true,true,true,true,true,true],"from":"09:00","to":"20:00","step":30,"ahead":5,"lead":0},"busy":[]}'
+chk book-page  "http://127.0.0.1:$P/b/salon-test" 200 'کوتاهی مو' "${H[@]}"
+BD=$(php -r 'preg_match_all("#\"d\":\"(\d{4}\\\\/\d{2}\\\\/\d{2})\"#",file_get_contents("/tmp/body"),$m);echo stripslashes($m[1][1]??"");')
+[ -n "$BD" ] || { echo "::error::book days"; exit 1; }
+chk book-req   "http://127.0.0.1:$P/b/salon-test/req" 200 '"ok":true' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"name":"سارا","phone":"09121112233","sv":0,"st":"","d":"'"$BD"'","t":"10:00"}'
+BID=$(php -r '$j=json_decode(file_get_contents("/tmp/body"),true);echo $j["id"]."|".$j["k"];')
+chk book-full  "http://127.0.0.1:$P/b/salon-test/req" 409 'busy' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"name":"نگار","phone":"09124445566","sv":0,"st":"","d":"'"$BD"'","t":"10:00"}'
+chk book-list  "http://127.0.0.1:$P/v1/book/req" 200 'کوتاهی مو' "${H[@]}" -H "Authorization: Bearer $TOK"
+chk book-ok    "http://127.0.0.1:$P/v1/book/req" 200 '"ok":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"id":'"${BID%%|*}"',"st":1}'
+chk book-st    "http://127.0.0.1:$P/b/salon-test/req/${BID%%|*}?k=${BID##*|}" 200 '"st":1' "${H[@]}"
+chk book-busy  "http://127.0.0.1:$P/v1/book/busy" 200 '"ok":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"busy":[{"d":"'"$BD"'","t":"11:00","u":30,"s":"مریم"}]}'
+chk book-taken "http://127.0.0.1:$P/b/salon-test/req" 409 'busy' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"name":"نگار","phone":"09124445566","sv":0,"st":"مریم","d":"'"$BD"'","t":"11:00"}'
+chk book-404   "http://127.0.0.1:$P/b/no-such-page" 404 'پیدا نشد' "${H[@]}"
 # پلن‌ها و امکانات: پلن «پرو» همگام‌سازی بگیرد و نامش عوض شود؛ برنامه باید همین را ببیند
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("enforce_plans","1"); App::q("UPDATE users SET plan=?, plan_until=? WHERE phone=?", ["pro", time()+86400, "09123334444"]);'
 curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=plans" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "a=save" --data-urlencode "names[pro]=پروی تست" \
