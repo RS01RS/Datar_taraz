@@ -60,8 +60,13 @@ jobs:
           rm -rf "$T/w" "$T/out.tgz" "$T/K"
           if [ $CH = 1 ]; then git commit -q -m "$(git log -1 --format=%s)"; git push -q; fi
           echo "A=$A" >> "$GITHUB_ENV"; echo "S=$S" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
-        with: { name: src-k, path: "${{ runner.temp }}/src.k.enc", retention-days: 3 }
+      # خروجی رمزشده در شاخهٔ جدای sync-out (هر بار جایگزین، بدون تاریخچه)
+      - name: Publish encrypted export
+        run: |
+          T="$RUNNER_TEMP"; mkdir -p "$T/o" && cd "$T/o" && git init -q && git checkout -q -b sync-out
+          cp "$T/src.k.enc" . && git add src.k.enc
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "export"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" sync-out
       - name: Start builds
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
