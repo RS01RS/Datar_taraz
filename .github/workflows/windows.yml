@@ -24,7 +24,8 @@ jobs:
           git fetch -q --depth 1 origin dl
           git show origin/dl:web.zip > "$RUNNER_TEMP/web.zip"
           TAG=$(git show origin/dl:version.json | python -c "import json,sys;print(json.load(sys.stdin)['tag'])")
-          echo "WV=2.0.${TAG#v}" >> "$GITHUB_ENV"
+          VER=$(git show origin/dl:version.json | python -c "import json,sys;print(json.load(sys.stdin).get('ver',''))")
+          if echo "$VER" | grep -Eq '^[0-9]{1,2}\.[0-9]{1,3}\.[0-9]{1,6}$'; then echo "WV=$VER" >> "$GITHUB_ENV"; else echo "WV=2.0.${TAG#v}" >> "$GITHUB_ENV"; fi
           python - "$RUNNER_TEMP/web.zip" desktop/src-tauri/ui "$TAG" <<'PY'
           import sys,zipfile,hashlib,json,os,re
           z,d,tag=sys.argv[1],sys.argv[2],sys.argv[3]

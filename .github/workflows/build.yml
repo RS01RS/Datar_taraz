@@ -6,6 +6,11 @@ on:
       - 'source.enc'
       - '.github/workflows/build.yml'
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'انتشار دوباره با همین شمارهٔ نسخه (1 = بله)'
+        required: false
+        default: '0'
 
 permissions:
   contents: write
@@ -103,21 +108,35 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # یک شمارهٔ نسخه برای همه: برنامه ۲٫۰٫N ، گیت‌هاب vN ، ویندوز ۲٫۰٫N (N = شمارهٔ همین ساخت)
+      # نسخه‌گذاری SemVer: نام نسخه فقط از فایل VERSION سورس (اصلی.فرعی.اصلاحی)، یکی برای اندروید، ویندوز، وب و آیفون
+      # شمارهٔ ساخت (vN) فقط داخلی است. اگر VERSION بالا نرفته باشد، ساخت و تست انجام می‌شود ولی منتشر نمی‌شود.
       - name: Set version
         run: |
-          python3 - "$SRC" "${{ github.run_number }}" <<'PY'
+          VER=$(tr -d ' \r\n' < "$SRC/VERSION" 2>/dev/null || true)
+          if [ ! -f "$SRC/VERSION" ]; then echo "::warning::VERSION file not in source yet — build/test only"; echo "PUBLISH=0" >> "$GITHUB_ENV"; echo "VER=0.0.0" >> "$GITHUB_ENV"; exit 0; fi
+          echo "$VER" | grep -Eq '^[0-9]{1,2}\.[0-9]{1,3}\.[0-9]{1,6}$' || { echo "::error::VERSION file missing or not SemVer (x.y.z): '$VER'"; exit 1; }
+          git fetch -q origin dl 2>/dev/null || true
+          PREV=$(git show origin/dl:version.json 2>/dev/null | python3 -c "import json,sys;print(json.load(sys.stdin).get('ver',''))" 2>/dev/null || true)
+          if [ -n "$PREV" ] && python3 -c "import sys;a=[int(x) for x in sys.argv[1].split('.')];b=[int(x) for x in sys.argv[2].split('.')];sys.exit(0 if a<b else 1)" "$VER" "$PREV"; then
+            echo "::error::VERSION $VER is lower than published $PREV"; exit 1; fi
+          if [ "$VER" = "$PREV" ] && [ "${{ github.event.inputs.force }}" != "1" ]; then
+            echo "PUBLISH=0" >> "$GITHUB_ENV"; echo "::notice::نسخهٔ $VER قبلاً منتشر شده؛ فقط ساخت و تست (بدون انتشار)"
+          else echo "PUBLISH=1" >> "$GITHUB_ENV"; fi
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          sed -i "s/__RS_VER__/$VER/g" "$SRC/app/src/main/assets/index.html"
+          printf '%s\n' "$VER" > "$SRC/app/src/main/assets/ver.txt"
+          python3 - "$SRC" "${{ github.run_number }}" "$VER" <<'PY'
           import sys,os,re
-          src,n=sys.argv[1],int(sys.argv[2]);done=0
+          src,n,ver=sys.argv[1],int(sys.argv[2]),sys.argv[3]
           for g in ('app/build.gradle','app/build.gradle.kts'):
               p=os.path.join(src,g)
               if not os.path.exists(p): continue
               s=open(p,encoding='utf-8').read()
               m=re.search(r'versionCode\s*=?\s*(\d+)',s);cur=int(m.group(1)) if m else 0
               s=re.sub(r'(versionCode\s*=?\s*)\d+',lambda x:x.group(1)+str(max(cur,n)),s,count=1)
-              s,k=re.subn(r'(versionName\s*=?\s*)"[^"]*"',lambda x:x.group(1)+'"2.0.%d"'%n,s,count=1)
-              open(p,'w',encoding='utf-8').write(s);done+=k
-          print('version set' if done else 'versionName not found');sys.exit(0 if done else 1)
+              s=re.sub(r'(versionName\s*=?\s*)"[^"]*"',lambda x:x.group(1)+'"%s"'%ver,s,count=1)
+              open(p,'w',encoding='utf-8').write(s)
+          print('version',ver,'build',n)
           PY
 
       # APK برای دانلود مستقیم · AAB برای گوگل پلی (فقط برای صاحب مخزن)
@@ -126,6 +145,7 @@ jobs:
 
       # نسخه‌های کافه‌بازار و مایکت: همان برنامه بدون به‌روزرسانی داخلی و بدون اجازهٔ نصب برنامه (اگر نشد، انتشار اصلی ادامه دارد)
       - name: Store builds (Bazaar / Myket)
+        if: env.PUBLISH == '1'
         continue-on-error: true
         run: |
           cd "$SRC"; cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/main.apk"
@@ -135,6 +155,7 @@ jobs:
           cp "$RUNNER_TEMP/main.apk" app/build/outputs/apk/release/app-release.apk
 
       - name: Publish release
+        if: env.PUBLISH == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -146,13 +167,14 @@ jobs:
           (cd "$SRC/app/src/main/assets" && zip -qr -X "$RUNNER_TEMP/web.zip" . -x "tessdata/*")
           rm -rf "$SRC"
           gh release create "v${{ github.run_number }}" Factor-Saz.apk \
-            --title "دفتر تراز 2.0.${{ github.run_number }} (v${{ github.run_number }})" \
-            --notes "Made by (R.S) · فایل Factor-Saz.apk را دانلود و نصب کن (روی همهٔ گوشی‌های اندروید ۷ به بالا). همهٔ فاکتورها فقط روی همین گوشی ذخیره می‌شوند." \
+            --title "دفتر تراز ${{ env.VER }}" \
+            --notes "نسخهٔ ${{ env.VER }} · Made by (R.S) · فایل Factor-Saz.apk را دانلود و نصب کن (روی همهٔ گوشی‌های اندروید ۷ به بالا). همهٔ فاکتورها فقط روی همین گوشی ذخیره می‌شوند." \
             --repo "${{ github.repository }}"
           for f in DaftarTaraz-bazaar.apk DaftarTaraz-myket.apk; do [ -f "$f" ] && gh release upload "v${{ github.run_number }}" "$f" --repo "${{ github.repository }}" || true; done
 
       # آینه برای به‌روزرسانی داخل برنامه: شاخهٔ dl (از راه jsDelivr در شبکه‌هایی که گیت‌هاب کند یا بسته است)
       - name: Mirror for in-app update
+        if: env.PUBLISH == '1'
         run: |
           mkdir -p "$RUNNER_TEMP/dl" && cp Factor-Saz.apk "$RUNNER_TEMP/dl/"
           cp "$RUNNER_TEMP/web.zip" "$RUNNER_TEMP/dl/"
@@ -167,7 +189,7 @@ jobs:
                   b=f.read(n);p=os.path.join(d,n);os.makedirs(os.path.dirname(p),exist_ok=True);open(p,'wb').write(b);files[n]=[len(b),hashlib.sha256(b).hexdigest()]
           json.dump({'tag':tag,'files':dict(sorted(files.items()))},open(os.path.join(d,'manifest.json'),'w'))
           PY
-          printf '{"tag":"v%s","size":%s}\n' "${{ github.run_number }}" "$(stat -c%s Factor-Saz.apk)" > "$RUNNER_TEMP/dl/version.json"
+          printf '{"tag":"v%s","ver":"%s","size":%s}\n' "${{ github.run_number }}" "$VER" "$(stat -c%s Factor-Saz.apk)" > "$RUNNER_TEMP/dl/version.json"
           [ -f hosts.tok ] && cp hosts.tok "$RUNNER_TEMP/dl/hosts.tok" || true
           cd "$RUNNER_TEMP/dl" && git init -q && git checkout -q -b dl
           git -c user.name=github-actions -c user.email=actions@github.com add . && git -c user.name=github-actions -c user.email=actions@github.com commit -qm "v${{ github.run_number }}"
@@ -179,6 +201,7 @@ jobs:
 
       # مسیر دوم: فرستادن مستقیم به سرور خودمان (وقتی سرور ایران به گیت‌هاب نمی‌رسد)
       - name: Push directly to server
+        if: env.PUBLISH == '1'
         env:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
         run: |
@@ -208,12 +231,14 @@ jobs:
           deploy apk "v${{ github.run_number }}" Factor-Saz.apk
           deploy web "v${{ github.run_number }}" "$RUNNER_TEMP/web.zip"
       - name: Upload AAB (owner only, not public)
+        if: env.PUBLISH == '1'
         uses: actions/upload-artifact@v4
         with:
           name: Factor-Saz-play-aab
           path: Factor-Saz-play.aab
           retention-days: 90
       - name: Upload admin app (owner only, not public)
+        if: env.PUBLISH == '1'
         uses: actions/upload-artifact@v4
         with:
           name: Tazmin-Admin-android
@@ -223,5 +248,6 @@ jobs:
 
       # نسخهٔ ویندوز هم با همین شماره ساخته شود
       - name: Build Windows with same version
+        if: env.PUBLISH == '1'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh workflow run windows.yml --ref main || echo "::warning::windows dispatch failed"
