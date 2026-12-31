@@ -174,6 +174,19 @@ php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/access.php"; $u=App:
 ";' || exit 1
 chk admin:access "http://127.0.0.1:$Q/?p=access" 200 'نوع شرکت' -H "Cookie: __Host-tzadm=$SK"
 curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=access" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" -d "a=save&f%5Bholding%5D=&off%5Bqrmenu%5D=1&tf%5Bfx%5D=1&t%5Bfx%5D%5Btrading%5D=1&tf%5Bpos%5D=1&td%5Bpos%5D=1"
+MW='{"g":[{"t":"منوی همه وب","i":"⭐","it":["go:dash"]}]}'; MX='{"g":[{"t":"منوی وب ویندوز","i":"🖥","it":["go:acc"]}]}'
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=appmenu&sc=web" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "menu=$MW"
+chk appcfg-webwin-inh "http://127.0.0.1:$P/v1/appcfg?plat=webwin" 200 'منوی همه وب' "${H[@]}"
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=appmenu&sc=webwin" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "menu=$MX"
+chk appcfg-webwin "http://127.0.0.1:$P/v1/appcfg?plat=webwin" 200 'منوی وب ویندوز' "${H[@]}"
+chk appcfg-webandroid "http://127.0.0.1:$P/v1/appcfg?plat=webandroid" 200 'منوی همه وب' "${H[@]}"
+grep -q 'منوی وب ویندوز' /tmp/body && { echo "::error::webwin menu leaked to webandroid"; exit 1; }
+chk appcfg-android2 "http://127.0.0.1:$P/v1/appcfg?plat=android" 200 '"cfg"' "${H[@]}"
+grep -q 'منوی همه وب\|منوی وب ویندوز' /tmp/body && { echo "::error::web menu leaked to android"; exit 1; }
+for sc in web webwin; do curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=appmenu&sc=$sc" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "reset=1"; done
+chk appcfg-ios "http://127.0.0.1:$P/v1/appcfg?plat=ios" 200 '"cfg"' "${H[@]}"
+php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/apk.php"; app_ver_set("v300","2.1.0"); if (app_ver_of("v300")!=="2.1.0"||app_ver_of("v5")!=="2.0.5") { echo "::error::app version map"; exit(1);} echo "✓ version map\n";' || exit 1
+chk admin:appmenu5 "http://127.0.0.1:$Q/?p=appmenu&sc=webwin" 200 'وب با رابط ویندوز' -H "Cookie: __Host-tzadm=$SK"
 chk access-pub2 "http://127.0.0.1:$P/v1/pub/access" 200 '"qrmenu":{"off":true}'
 chk access-pub3 "http://127.0.0.1:$P/v1/pub/access" 200 '"fx":{"t":\["trading"\]}'
 chk admin:mailcamp2 "http://127.0.0.1:$Q/?p=mailcamp" 200 'تخفیف' -H "Cookie: __Host-tzadm=$SK"
