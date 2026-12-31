@@ -86,6 +86,10 @@ chk book-st    "http://127.0.0.1:$P/b/salon-test/req/${BID%%|*}?k=${BID##*|}" 20
 chk book-busy  "http://127.0.0.1:$P/v1/book/busy" 200 '"ok":true' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"busy":[{"d":"'"$BD"'","t":"11:00","u":30,"s":"مریم"}]}'
 chk book-taken "http://127.0.0.1:$P/b/salon-test/req" 409 'busy' "${H[@]}" -X POST -H 'Content-Type: application/json' -d '{"name":"نگار","phone":"09124445566","sv":0,"st":"مریم","d":"'"$BD"'","t":"11:00"}'
 chk book-404   "http://127.0.0.1:$P/b/no-such-page" 404 'پیدا نشد' "${H[@]}"
+# پنل پیامک شخصی با سامانهٔ دیگر (ملی پیامک: بدون بررسی آنلاین کلید)
+chk smsown-meli "http://127.0.0.1:$P/v1/sms/own" 200 '"own_prov":"melipayamak"' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"prov":"melipayamak","key":"abcdefgh12345678","tpl":"123456"}'
+chk smsown-badtpl "http://127.0.0.1:$P/v1/sms/own" 400 'شناسه' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"prov":"smsir","key":"abcdefgh12345678","tpl":"myrem"}'
+chk smsown-off "http://127.0.0.1:$P/v1/sms/own/off" 200 '"own":false' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{}'
 # پلن‌ها و امکانات: پلن «پرو» همگام‌سازی بگیرد و نامش عوض شود؛ برنامه باید همین را ببیند
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("enforce_plans","1"); App::q("UPDATE users SET plan=?, plan_until=? WHERE phone=?", ["pro", time()+86400, "09123334444"]);'
 curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=plans" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "a=save" --data-urlencode "names[pro]=پروی تست" \
