@@ -167,6 +167,15 @@ php -r 'require "'"$A"'/bootstrap.php"; $u=App::one("SELECT * FROM users WHERE p
  if ($e["plan"]!=="basic" || !$e["enforce"] || !in_array("web",$e["features"],true) || in_array("fonts",$e["features"],true) || $e["limits"]["devices"]!==4) { echo "::error::admin downgrade/override failed ".json_encode([$e["plan"],$e["enforce"],$e["limits"]]); exit(1); } echo "✓ plan downgrade + per-customer features
 ";' || exit 1
 chk admin:user-ent "http://127.0.0.1:$Q/?p=user&id=$UIDN" 200 'کنترل امکانات' -H "Cookie: __Host-tzadm=$SK"
+chk admin:user-sec "http://127.0.0.1:$Q/?p=user&id=$UIDN" 200 'sec\[holding\]' -H "Cookie: __Host-tzadm=$SK"
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=act" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" -d "a=ent_over&uid=$UIDN&plan_only=on&f%5Bweb%5D=on&sec%5Bimports%5D=on&sec%5Bpos%5D=off"
+php -r 'require "'"$A"'/bootstrap.php"; require "'"$A"'/lib/access.php"; $u=App::one("SELECT * FROM users WHERE phone=?",["09123334444"]); $s=access_user($u); $e=entitlements($u);
+ if (($s["imports"]??"")!=="on" || ($s["pos"]??"")!=="off" || !in_array("web",$e["features"],true)) { echo "::error::per-user sections failed ".json_encode($s); exit(1); } echo "✓ per-user sections
+";' || exit 1
+chk admin:access "http://127.0.0.1:$Q/?p=access" 200 'نوع شرکت' -H "Cookie: __Host-tzadm=$SK"
+curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=access" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" -d "a=save&f%5Bholding%5D=&off%5Bqrmenu%5D=1&tf%5Bfx%5D=1&t%5Bfx%5D%5Btrading%5D=1&tf%5Bpos%5D=1&td%5Bpos%5D=1"
+chk access-pub2 "http://127.0.0.1:$P/v1/pub/access" 200 '"qrmenu":{"off":true}'
+chk access-pub3 "http://127.0.0.1:$P/v1/pub/access" 200 '"fx":{"t":\["trading"\]}'
 chk admin:mailcamp2 "http://127.0.0.1:$Q/?p=mailcamp" 200 'تخفیف' -H "Cookie: __Host-tzadm=$SK"
 # رمز موقت مشتری از پنل مدیر ← ورود با شماره و رمز
 curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=act" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" -d "a=setpass&uid=$UIDN&np=Temp-Pass-9876"
