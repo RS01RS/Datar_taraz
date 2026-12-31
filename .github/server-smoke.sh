@@ -90,6 +90,7 @@ chk book-404   "http://127.0.0.1:$P/b/no-such-page" 404 'پیدا نشد' "${H[@
 chk smsown-meli "http://127.0.0.1:$P/v1/sms/own" 200 '"own_prov":"melipayamak"' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"prov":"melipayamak","key":"abcdefgh12345678","tpl":"123456"}'
 chk smsown-badtpl "http://127.0.0.1:$P/v1/sms/own" 400 'شناسه' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{"prov":"smsir","key":"abcdefgh12345678","tpl":"myrem"}'
 chk smsown-off "http://127.0.0.1:$P/v1/sms/own/off" 200 '"own":false' "${H[@]}" -H "Authorization: Bearer $TOK" -X POST -H 'Content-Type: application/json' -d '{}'
+chk access-pub "http://127.0.0.1:$P/v1/pub/access" 200 '"feats"' "${H[@]}"
 # پلن‌ها و امکانات: پلن «پرو» همگام‌سازی بگیرد و نامش عوض شود؛ برنامه باید همین را ببیند
 php -r 'require "'"$A"'/bootstrap.php"; setting_set("enforce_plans","1"); App::q("UPDATE users SET plan=?, plan_until=? WHERE phone=?", ["pro", time()+86400, "09123334444"]);'
 curl -s -o /dev/null -X POST "http://127.0.0.1:$Q/?p=plans" -H "Cookie: __Host-tzadm=$SK" --data-urlencode "csrf=$CS" --data-urlencode "a=save" --data-urlencode "names[pro]=پروی تست" \
